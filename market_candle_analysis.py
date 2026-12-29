@@ -34,7 +34,7 @@ def analyze_vwap_ema9(
     HOLD applies while the latest close remains above EMA9 after an entry.
     EXIT applies when the latest close is below EMA9. Otherwise WAIT.
     """
-    if timeframe_minutes not in {1, 5, 15, 30, 60, 240, 1440, 4320, 10080}:
+    if timeframe_minutes not in {1, 15, 30, 60, 240, 1440, 4320, 10080}:
         raise ValueError("Timeframe tidak didukung.")
     duration = timeframe_minutes * 60
     now_ts = int(now_timestamp if now_timestamp is not None else datetime.now(timezone.utc).timestamp())
