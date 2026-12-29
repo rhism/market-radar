@@ -1,6 +1,31 @@
 # Market Radar — Windows Desktop Dashboard
 
-**Market Radar v1.9.1** is a lightweight Windows dashboard for public crypto and global-market data, with rule-based context and optional manual AI analysis. **It does not trade, connect to exchange accounts, or access wallets.**
+**Market Radar v1.13.3** is a Windows desktop dashboard for INDODAX IDR crypto markets and selected global-market instruments. It combines live public-market monitoring, closed-candle technical analysis, anomaly detection, source-grounded project research, and optional on-demand AI analysis.
+
+The application is read-only: it does not log in to exchange accounts, access wallets, place orders, or execute trades.
+
+## What's new in v1.13.3
+
+- **INDODAX category filter:** filter the crypto watchlist by AI & Big Data, Layer 1&2, Meme, RWA, GameFi, Governance/DAO, Blockchain Service, CEX/DEX, Tokenized Stocks, NFT, DeFi, Metaverse, Stable Coin, or Unmapped. Category membership is a locally curated symbol map because the public INDODAX pair catalogue does not provide authoritative category metadata. An asset can belong to more than one category.
+- **Existing watchlist filters remain available:** category filtering works alongside local search and the All assets / Gainers / Losers / High volume filters.
+- **Version:** application version is 1.13.3.
+
+## What's new in v1.13.2
+
+- **Anomaly History search:** search recorded events by pair, token name, event type, severity, detection time, or evidence.
+- **History filters:** narrow events by severity and detection type.
+- **History sorting:** sort recorded events by time, asset, event type, severity, captured price, 5-minute move, 24-hour wick, or spread. Up to 500 recent events are loaded.
+
+## What's new in v1.13.1
+
+- **Active Anomaly Radar controls:** search, filter by severity or detection type, and sort active anomaly rows.
+- **Quick context and indicator guide:** the anomaly window includes a compact reading guide and quick market context.
+
+## What's new in v1.13.0
+
+- **Anomaly Radar:** scans all available INDODAX IDR pairs on a 30-second cycle for unusual 24-hour wicks, rapid price moves, ticker-volume acceleration, and wide bid/ask spreads.
+- **Trade and order-book context:** public recent trades and order-book depth are checked for a limited number of leading active anomalies, subject to cooldowns.
+- **Local event journal:** detected events are stored locally for the History / Replay view. The journal starts when Anomaly Radar first runs; it is not an exchange-provided historical archive or a reconstruction of every trade.
 
 ## What's new in v1.9.1
 - **Cleaner Entry / Exit Analyst output:** concise signal counts, compact per-asset lines, no duplicate AI table, and focused detail on up to three assets. Trading rules are unchanged.
@@ -49,14 +74,18 @@
 
 ## Features
 
-- **INDODAX IDR pairs:** dynamic catalogue from the public API rather than a hard-coded coin list. The watchlist defaults to 24-hour IDR volume descending.
+- **INDODAX IDR markets:** dynamically discovers IDR pairs from the public API; the watchlist defaults to 24-hour IDR volume descending.
+- **Crypto watchlist:** local symbol/name search; All assets, Gainers, Losers, and High volume filters; curated category filter; sortable columns; and compact IDR volume formatting.
+- **Category mapping:** includes AI & Big Data, Layer 1&2, Meme, RWA, GameFi, Governance/DAO, Blockchain Service, CEX/DEX, Tokenized Stocks, NFT, DeFi, Metaverse, Stable Coin, and Unmapped. Mapping is maintained in `market_categories.py`, not supplied by INDODAX. Some assets intentionally appear in multiple categories.
+- **Anomaly Radar:** scans all IDR pairs using rolling ticker snapshots for 24-hour wick anomalies, rapid price moves, volume acceleration, and wide spreads. Active rows support search, severity/detection filters, and sorting.
+- **Anomaly History / Replay:** locally records anomaly events and provides search, severity/detection filters, sorting, and event details. The local journal holds up to 500 recent events; it does not backfill events from before the feature was first run.
+- **Potential Coin Radar:** combines closed-candle technical screening with bounded project research. It can enrich selected candidates with CoinPaprika project profiles, DeFiLlama protocol/TVL and daily-revenue data, public GitHub repository metadata, and recent headlines where matching source data is available. Matching is deliberately conservative; missing or ambiguous source data is not treated as proof of project quality or weakness.
+- **Closed-candle Entry / Exit Analyst:** requests INDODAX OHLC history on demand, derives 4-hour candles from complete 1-hour bars, and applies deterministic technical and risk gates before AI explanation. The scan is bounded to a small candidate set and is not run on every refresh.
 - **Global markets:** Gold futures, Brent/WTI crude, USD/IDR, S&P 500, Nasdaq Composite, IHSG, VIX, NVIDIA, Apple, Microsoft, and Indonesian stocks BBCA/BBRI/TLKM.
-- **Crypto table:** local search by symbol/name, `All assets`/`Gainers`/`Losers`/`High volume` filters, sortable columns, and compact IDR volume formatting.
-- **Global-market table:** filter by commodities, FX, indices, or stocks and sort by market, last price, daily change, technicals, or quote time.
-- **Rule-based market read:** crypto breadth, BTC change/range, oil/gold/index context, and a cautious entry/exit checklist with per-asset action labels. It is an interpretation aid, not a trading signal.
-- **Google News RSS:** optional feed; double-click a headline to open the source article. Publication times depend on the feed.
-- **Optional OpenRouter AI:** separate `Market Analyst` and `Entry / Exit Analyst` buttons run only when pressed. AI is not called automatically on refresh. Default model: `google/gemma-4-31b-it:free`; availability and quotas can change.
-- **Convenience:** manual refresh, automatic refresh, clock in WIB, optional always-on-top, and start-with-Windows controls. A desktop-shortcut helper and app icon are included.
+- **Global-market table:** filters by commodities, FX, indices, or stocks; sortable by market, last price, daily change, technicals, or quote time.
+- **Market Insight and Google News RSS:** broader market context plus a global headline feed; double-click a headline to open the source article. Publication times depend on the feed.
+- **Optional OpenRouter AI:** separate Market Analyst, Entry / Exit Analyst, and Potential Coin Radar modes run only when manually requested. Default model: `google/gemma-4-31b-it:free`; availability and quotas can change.
+- **Convenience:** manual and automatic refresh, WIB clock, optional always-on-top, and start-with-Windows controls. A desktop-shortcut helper and app icon are included.
 
 ## Action labels in plain language
 
@@ -122,27 +151,30 @@ Manual AI calls consume the model/provider's available quota. Free access does n
 
 ## Tests
 
-Run the offline tests from the project directory after installing `requirements.txt`:
+Run the offline tests from the project root after installing `requirements.txt`:
 
-```powershell
-python -m unittest -v test_market_radar.py test_ai_modes.py
+```bash
+python -m unittest discover -s test_file -v
 ```
 
-The tests cover legacy AI model-setting migration and OpenRouter HTTP error diagnostics, INDODAX pair parsing, OHLC normalization and unfinished-candle rejection, 4h aggregation, EMA/RSI/ATR metric calculation, direct BUY/SELL signal gates, liquidity and BTC regime filtering, asset-news snapshot fields, IDR formatting, old action labels, stale-quote handling, local search and filters, sorting, and AI analyst snapshot/prompts.
+The test suite includes AI model-setting migration and OpenRouter diagnostics, INDODAX data parsing, closed-candle handling and 4-hour aggregation, technical metrics and signal gates, anomaly detection/trade-depth calculations, active/history anomaly filters and sorting, and category mapping/filter behavior. Tests are offline and do not validate live provider availability or prove trading profitability.
 
 ## Limitations and safety
 
 Market read and AI answers can be wrong. Verify data and sources independently; nothing here predicts a guaranteed bottom, guarantees profit, or constitutes personal financial advice. `BUY WATCH`, `TP WATCH`, and `SELL REVIEW` are conditional labels, not instructions to place orders. Entry/midpoint, low and high references are calculated from the last reported 24-hour range, not validated by candle, volume-profile, or portfolio data. The dashboard only reads public data. It does not log in to INDODAX, access an exchange account or wallet, place orders, or trade.
 
-## Files
+## Main files
 
-- `market_radar.py` — application source.
+- `market_radar.py` — desktop application, market tables, analyst modes, and UI.
+- `anomaly_radar.py` — anomaly detection engine, local event journal, and anomaly filters/sorting.
+- `market_categories.py` — curated INDODAX category-to-symbol mapping and category filtering.
+- `potential_coin_radar.py` — source-grounded project/profile research helpers for Potential Coin Radar.
+- `test_file/` — offline regression tests.
 - `Market_Radar.ico` — Windows/app icon.
-- `Create_Desktop_Shortcut.bat` / `Create_Desktop_Shortcut.ps1` — creates a desktop shortcut to the project launcher.
-- `Run_Market_Radar.bat` — normal launcher with a dependency check.
+- `Create_Desktop_Shortcut.bat` / `Create_Desktop_Shortcut.ps1` — desktop shortcut helpers.
+- `Run_Market_Radar.bat` — normal launcher with dependency check.
 - `Run_Market_Radar_Debug.bat` — launcher with visible errors and dependency check.
-- `requirements.txt` — CustomTkinter dependency.
-- `test_market_radar.py` — offline tests.
+- `requirements.txt` — Python dependencies.
 
 ## Preview
 
