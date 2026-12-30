@@ -352,7 +352,7 @@ class CandleChartWindow:
         if self._tool != "select":
             if self._tool in {"horizontal", "vertical"}:
                 self._snapshot_drawings()
-                self._drawings.append({"type": self._tool, "a": (index, price), "selected": False})
+                self._drawings.append({"type": self._tool, "a": (index, price), "selected": True})
                 self._draw()
             elif self._pending_point is None:
                 self._pending_point = point
@@ -360,7 +360,7 @@ class CandleChartWindow:
             else:
                 self._snapshot_drawings()
                 kind = "fib" if self._tool == "fib" else self._tool
-                self._drawings.append({"type": kind, "a": self._pending_point, "b": point, "selected": False})
+                self._drawings.append({"type": kind, "a": self._pending_point, "b": point, "selected": True})
                 self._pending_point = None
                 self._draw()
             return
