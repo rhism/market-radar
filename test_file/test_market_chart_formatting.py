@@ -25,12 +25,12 @@ class ChartNumberFormattingTests(unittest.TestCase):
             "volume": 250000,
         }
         detail = CandleChartWindow._detail_text(row)
-        self.assertIn("O 1,000", detail)
-        self.assertIn("H 1,125", detail)
-        self.assertIn("L 975", detail)
-        self.assertIn("C 1,100", detail)
-        self.assertIn("Δ +10.00%", detail)
-        self.assertIn("Vol 250,000", detail)
+        self.assertIn("OPEN  1,000", detail)
+        self.assertIn("HIGH  1,125", detail)
+        self.assertIn("LOW  975", detail)
+        self.assertIn("CLOSE  1,100", detail)
+        self.assertIn("CHANGE  +10.00%", detail)
+        self.assertIn("VOLUME  250,000", detail)
         self.assertIn("WIB", detail)
 
     def test_invalid_and_non_finite_values_are_hidden(self):

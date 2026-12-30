@@ -78,14 +78,14 @@ class CandleChartWindow:
         # even when the Candles page is displayed in a short application window.
         self.detail = tk.StringVar(value="Menunggu data OHLCV INDODAX…")
         detail_panel = ctk.CTkFrame(
-            self.window, fg_color="#1b2a3d", corner_radius=8,
-            border_width=1, border_color="#344b66",
+            self.window, fg_color="#243b55", corner_radius=8,
+            border_width=1, border_color="#4b79a8",
         )
-        detail_panel.pack(fill="x", padx=16, pady=(0, 6))
+        detail_panel.pack(fill="x", padx=16, pady=(0, 8))
         ctk.CTkLabel(
-            detail_panel, textvariable=self.detail, text_color="#f0f5ff",
-            font=("Consolas", 10, "bold"), anchor="w",
-        ).pack(fill="x", padx=10, pady=7)
+            detail_panel, textvariable=self.detail, text_color="#ffffff",
+            font=("Consolas", 12, "bold"), anchor="w", justify="left",
+        ).pack(fill="x", padx=14, pady=9)
         panel = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=12,
                              border_width=1, border_color=BORDER)
         panel.pack(fill="both", expand=True, padx=16, pady=(0, 6))
@@ -222,11 +222,13 @@ class CandleChartWindow:
         close_price = float(row["close"])
         change = (close_price / open_price - 1) * 100 if open_price else 0.0
         return (
-            f"{stamp}   O {CandleChartWindow._price(open_price)}   "
-            f"H {CandleChartWindow._price(row['high'])}   "
-            f"L {CandleChartWindow._price(row['low'])}   "
-            f"C {CandleChartWindow._price(close_price)}   "
-            f"Δ {change:+.2f}%   Vol {CandleChartWindow._price(row.get('volume', 0))}"
+            f"{stamp}\\n"
+            f"OPEN  {CandleChartWindow._price(open_price)}    "
+            f"HIGH  {CandleChartWindow._price(row['high'])}    "
+            f"LOW  {CandleChartWindow._price(row['low'])}    "
+            f"CLOSE  {CandleChartWindow._price(close_price)}\\n"
+            f"CHANGE  {change:+.2f}%    "
+            f"VOLUME  {CandleChartWindow._price(row.get('volume', 0))}"
         )
 
     def _on_motion(self, event: tk.Event) -> None:
