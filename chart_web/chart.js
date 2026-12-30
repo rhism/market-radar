@@ -56,32 +56,6 @@
     }
   });
 
-  // Register before symbol/period changes: KLineCharts invokes getBars when
-  // the selected symbol and period become available.
-  chart.setDataLoader({
-    getBars: ({ type, callback }) => {
-      const data = type === "init" ? (latestPayload?.candles || []) : [];
-      callback(data, { forward: false, backward: false });
-      if (type === "init") {
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          const rendered = chart.getDataList().length;
-          status.textContent = rendered === data.length
-            ? rendered + " candles rendered · " + (latestPayload?.timeframe || "—") + " · INDODAX"
-            : "Data mismatch · received " + data.length + " / rendered " + rendered;
-          if (pendingViewport) {
-            const viewport = pendingViewport;
-            pendingViewport = null;
-            chart.setBarSpace(viewport.barSpace);
-            if (viewport.followLatest) chart.scrollToRealTime();
-            else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
-          } else {
-            chart.scrollToRealTime();
-          }
-        }));
-      }
-    }
-  });
-
   function setIndicatorVisibility(name, visible) {
     visibleIndicators[name] = visible;
     const indicator = name === "EMA9" ? "MR_EMA9" : "MR_VWAP";
@@ -256,7 +230,34 @@
       volumePrecision
     });
     chart.setPeriod(payload.period || { span: 1, type: "hour" });
-    if (sameContext) chart.resetData();
+
+    // KLineCharts v10 requires symbol + period + loader to be ready in this
+    // order. Replacing the loader triggers a fresh init load for each Python
+    // snapshot; avoid resetData(), which can race the incoming snapshot.
+    chart.setDataLoader({
+      getBars: ({ type, callback }) => {
+        const data = type === "init" ? (latestPayload?.candles || []) : [];
+        // Return no more pages: Python supplies a complete bounded snapshot.
+        window.setTimeout(() => callback(data, { forward: false, backward: false }), 0);
+        if (type === "init") {
+          window.setTimeout(() => {
+            const rendered = chart.getDataList().length;
+            status.textContent = rendered === data.length
+              ? rendered + " candles rendered · " + (latestPayload?.timeframe || "—") + " · INDODAX"
+              : "Data mismatch · received " + data.length + " / rendered " + rendered;
+            if (pendingViewport) {
+              const viewport = pendingViewport;
+              pendingViewport = null;
+              chart.setBarSpace(viewport.barSpace);
+              if (viewport.followLatest) chart.scrollToRealTime();
+              else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
+            } else {
+              chart.scrollToRealTime();
+            }
+          }, 30);
+        }
+      }
+    });
     setIndicatorVisibility("EMA9", visibleIndicators.EMA9);
     setIndicatorVisibility("VWAP", visibleIndicators.VWAP);
   }
