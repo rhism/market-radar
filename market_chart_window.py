@@ -1,41 +1,58 @@
-"""Lightweight INDODAX candle chart window with hover details and volume."""
+"""Native, interactive INDODAX candle chart for the Market Radar desktop UI."""
 from __future__ import annotations
+
 import math
 import threading
 import tkinter as tk
 from datetime import datetime, timezone, timedelta
 from typing import Any, Callable
+
 import customtkinter as ctk
 
 TIMEFRAMES = {"1m": (1, 2), "15m": (15, 14), "30m": (30, 28), "1H": (60, 5),
               "4H": (240, 20), "1D": (1440, 90), "3D": (4320, 180), "1W": (10080, 365)}
 BG, PANEL, BORDER = "#0c111b", "#141d2b", "#29364a"
 TEXT, MUTED, GREEN, RED, BLUE, YELLOW = "#e6edf7", "#93a4bb", "#47d7a0", "#ff737e", "#77b6ff", "#f1c66d"
+PURPLE, GRID = "#b48cff", "#202c3d"
 WIB = timezone(timedelta(hours=7), name="WIB")
 
 
 class CandleChartWindow:
+    """Interactive native Tk canvas chart: pan/zoom, editable drawings and EMA9/VWAP."""
+
     def __init__(self, parent: tk.Misc, symbol: str, row: dict[str, Any],
                  fetcher: Callable[..., list[dict[str, Any]]],
                  analyzer: Callable[..., dict[str, Any]], *, embedded: bool = False) -> None:
         self.symbol, self.row = symbol, dict(row)
-        self.fetcher, self.analyzer = fetcher, analyzer
-        self.embedded = embedded
+        self.fetcher, self.analyzer, self.embedded = fetcher, analyzer, embedded
         if embedded:
             self.window = ctk.CTkFrame(parent, fg_color=BG, corner_radius=0)
             self.window.pack(fill="both", expand=True)
         else:
             self.window = ctk.CTkToplevel(parent)
             self.window.title(f"Market Radar · {symbol}/IDR Candles")
-            self.window.geometry("1080x720")
-            self.window.minsize(820, 560)
+            self.window.geometry("1180x820")
+            self.window.minsize(900, 650)
             self.window.configure(fg_color=BG)
             self.window.transient(parent)
-        self.busy, self.analysis = False, None
+
+        self.busy = False
+        self.analysis: dict[str, Any] | None = None
         self._request_generation = 0
         self._plot_rows: list[dict[str, Any]] = []
+        self._visible_start = 0
+        self._visible_count = 100
+        self._price_min: float | None = None
+        self._price_max: float | None = None
         self._plot_geometry: tuple[float, float, float, float, float, float] | None = None
         self._hover_index: int | None = None
+        self._hover_y: float | None = None
+        self._tool = "select"
+        self._pending_point: tuple[int, float] | None = None
+        self._drawings: list[dict[str, Any]] = []
+        self._undo: list[list[dict[str, Any]]] = []
+        self._redo: list[list[dict[str, Any]]] = []
+        self._drag: dict[str, Any] | None = None
         self._auto_refresh_ms = 30_000
         self._auto_refresh_id: str | None = None
         self._build()
@@ -45,61 +62,82 @@ class CandleChartWindow:
         self._schedule_auto_refresh()
 
     def _build(self) -> None:
+        # Compact header and controls; almost all remaining vertical space belongs to the chart.
         header = ctk.CTkFrame(self.window, fg_color="transparent")
-        header.pack(fill="x", padx=16, pady=(14, 8))
-        self.title_label = ctk.CTkLabel(header, text=f"{self.symbol} / IDR", font=("Segoe UI", 20, "bold"),
-                                        text_color=TEXT)
+        header.pack(fill="x", padx=8, pady=(5, 3))
+        self.title_label = ctk.CTkLabel(header, text=f"{self.symbol} / IDR",
+                                        font=("Segoe UI", 18, "bold"), text_color=TEXT)
         self.title_label.pack(side="left")
         self.signal = tk.StringVar(value="Menunggu candle…")
         ctk.CTkLabel(header, textvariable=self.signal, text_color=YELLOW,
-                     font=("Segoe UI", 10, "bold")).pack(side="left", padx=16)
-        bar = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=9)
-        bar.pack(fill="x", padx=16, pady=(0, 8))
-        ctk.CTkLabel(bar, text="Timeframe", text_color=MUTED).pack(side="left", padx=(12, 5), pady=8)
+                     font=("Segoe UI", 10, "bold")).pack(side="left", padx=12)
+
+        bar = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=6)
+        bar.pack(fill="x", padx=8, pady=(0, 3))
         self.tf = tk.StringVar(value="1H")
+        ctk.CTkLabel(bar, text="TF", text_color=MUTED).pack(side="left", padx=(8, 3), pady=4)
         ctk.CTkOptionMenu(bar, variable=self.tf, values=list(TIMEFRAMES),
-                          command=lambda _v: self.load(), width=85).pack(side="left", padx=5, pady=7)
-        self.refresh = ctk.CTkButton(bar, text="↻ Refresh", command=self.load, width=100)
-        self.refresh.pack(side="left", padx=8, pady=7)
-        ctk.CTkLabel(bar, text="● Auto refresh · 30s", text_color=GREEN,
-                     font=("Segoe UI", 9, "bold")).pack(side="left", padx=(4, 8), pady=7)
-        self.status = tk.StringVar(value="Candle tertutup · sumber INDODAX")
+                          command=self._on_timeframe_change, width=74, height=27).pack(side="left", padx=3, pady=3)
+        self.refresh = ctk.CTkButton(bar, text="↻", command=self.load, width=34, height=27)
+        self.refresh.pack(side="left", padx=3, pady=3)
+        ctk.CTkLabel(bar, text="● LIVE · 30s", text_color=GREEN,
+                     font=("Segoe UI", 9, "bold")).pack(side="left", padx=6)
+        self.status = tk.StringVar(value="Closed candles · INDODAX")
         ctk.CTkLabel(bar, textvariable=self.status, text_color=MUTED,
-                     font=("Segoe UI", 9)).pack(side="right", padx=12)
-        legend = ctk.CTkFrame(self.window, fg_color="transparent")
-        legend.pack(fill="x", padx=20, pady=(0, 6))
-        for label, color in (("EMA 9", BLUE), ("VWAP · reset 00:00 WIB", YELLOW),
-                             ("Volume", MUTED), ("Bullish", GREEN), ("Bearish", RED)):
-            item = ctk.CTkFrame(legend, fg_color="transparent")
-            item.pack(side="left", padx=(0, 18))
-            tk.Canvas(item, width=16, height=8, bg=color, highlightthickness=0).pack(side="left", padx=(0, 5))
-            ctk.CTkLabel(item, text=label, text_color=TEXT, font=("Segoe UI", 9)).pack(side="left")
-        # Keep OHLCV details above the expanding chart so they remain visible
-        # even when the Candles page is displayed in a short application window.
+                     font=("Segoe UI", 9)).pack(side="right", padx=8)
+
+        tools = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=6)
+        tools.pack(fill="x", padx=8, pady=(0, 4))
+        self._tool_buttons: dict[str, ctk.CTkButton] = {}
+        for key, label in (("select", "↖ Select"), ("trend", "╱ Trendline"),
+                           ("ray", "↗ Ray"), ("horizontal", "― H-Line"),
+                           ("vertical", "│ V-Line"), ("fib", "Fib")):
+            button = ctk.CTkButton(tools, text=label, width=83 if key != "horizontal" else 78,
+                                   height=27, fg_color="#244d76" if key == "select" else "#202d40",
+                                   hover_color="#31577c", command=lambda name=key: self._set_tool(name))
+            button.pack(side="left", padx=(4, 0), pady=3)
+            self._tool_buttons[key] = button
+        ctk.CTkFrame(tools, width=1, height=20, fg_color=BORDER).pack(side="left", padx=6)
+        ctk.CTkButton(tools, text="＋", width=30, height=27, command=lambda: self._zoom(0.8)).pack(side="left", padx=2)
+        ctk.CTkButton(tools, text="－", width=30, height=27, command=lambda: self._zoom(1.25)).pack(side="left", padx=2)
+        ctk.CTkButton(tools, text="Fit", width=40, height=27, command=self._fit).pack(side="left", padx=2)
+        ctk.CTkButton(tools, text="Undo", width=48, height=27, command=self._undo_drawing).pack(side="left", padx=(7, 2))
+        ctk.CTkButton(tools, text="Redo", width=48, height=27, command=self._redo_drawing).pack(side="left", padx=2)
+        ctk.CTkButton(tools, text="Delete", width=52, height=27, command=self._delete_selected).pack(side="left", padx=2)
+        ctk.CTkButton(tools, text="Clear", width=48, height=27, command=self._clear_drawings).pack(side="left", padx=2)
+        self.show_ema9 = tk.BooleanVar(value=True)
+        self.show_vwap = tk.BooleanVar(value=True)
+        ctk.CTkCheckBox(tools, text="EMA 9", variable=self.show_ema9, width=64,
+                        command=self._draw, checkbox_width=14, checkbox_height=14).pack(side="left", padx=(8, 2))
+        ctk.CTkCheckBox(tools, text="VWAP", variable=self.show_vwap, width=64,
+                        command=self._draw, checkbox_width=14, checkbox_height=14).pack(side="left", padx=2)
+        self._tool_status = tk.StringVar(value="Select · drag to pan · scroll to zoom")
+        ctk.CTkLabel(tools, textvariable=self._tool_status, text_color=MUTED,
+                     font=("Segoe UI", 9)).pack(side="right", padx=8)
+
         self.detail = tk.StringVar(value="Menunggu data OHLCV INDODAX…")
-        detail_panel = ctk.CTkFrame(
-            self.window, fg_color="#243b55", corner_radius=8,
-            border_width=1, border_color="#4b79a8",
-        )
-        detail_panel.pack(fill="x", padx=16, pady=(0, 8))
-        ctk.CTkLabel(
-            detail_panel, textvariable=self.detail, text_color="#ffffff",
-            font=("Consolas", 12, "bold"), anchor="w", justify="left",
-        ).pack(fill="x", padx=14, pady=9)
-        panel = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=12,
-                             border_width=1, border_color=BORDER)
-        panel.pack(fill="both", expand=True, padx=16, pady=(0, 6))
+        detail_panel = ctk.CTkFrame(self.window, fg_color="#1b2d42", corner_radius=5)
+        detail_panel.pack(fill="x", padx=8, pady=(0, 4))
+        ctk.CTkLabel(detail_panel, textvariable=self.detail, text_color="#ffffff",
+                     font=("Consolas", 10, "bold"), anchor="w").pack(fill="x", padx=9, pady=5)
+
+        panel = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=5)
+        panel.pack(fill="both", expand=True, padx=8, pady=(0, 4))
         self.canvas = tk.Canvas(panel, background=PANEL, highlightthickness=0, cursor="crosshair")
-        self.canvas.pack(fill="both", expand=True, padx=8, pady=8)
+        self.canvas.pack(fill="both", expand=True, padx=2, pady=2)
         self.canvas.bind("<Configure>", lambda _e: self._draw())
         self.canvas.bind("<Motion>", self._on_motion)
         self.canvas.bind("<Leave>", self._on_leave)
-        ctk.CTkLabel(self.window,
-            text="Candle tertutup  ·  Harga IDR  ·  Volume dari data OHLC INDODAX",
-            text_color="#b8c7da", font=("Segoe UI", 10)).pack(anchor="w", padx=20, pady=(0, 12))
+        self.canvas.bind("<ButtonPress-1>", self._on_press)
+        self.canvas.bind("<B1-Motion>", self._on_drag)
+        self.canvas.bind("<ButtonRelease-1>", self._on_release)
+        self.canvas.bind("<Double-Button-1>", self._on_double_click)
+        self.canvas.bind("<Button-3>", self._on_right_click)
+        self.canvas.bind("<MouseWheel>", self._on_wheel)
+        self.canvas.bind("<Button-4>", lambda e: self._zoom_at(e.x, 0.8))
+        self.canvas.bind("<Button-5>", lambda e: self._zoom_at(e.x, 1.25))
 
     def _schedule_auto_refresh(self) -> None:
-        """Poll INDODAX every 30 seconds while this chart window remains open."""
         try:
             if self.window.winfo_exists():
                 self._auto_refresh_id = self.window.after(self._auto_refresh_ms, self._auto_refresh)
@@ -109,16 +147,13 @@ class CandleChartWindow:
     def _auto_refresh(self) -> None:
         self._auto_refresh_id = None
         try:
-            if not self.window.winfo_exists():
-                return
-            # load() skips this tick if a previous request is still running.
-            self.load()
-            self._schedule_auto_refresh()
+            if self.window.winfo_exists():
+                self.load()
+                self._schedule_auto_refresh()
         except tk.TclError:
             self._auto_refresh_id = None
 
     def close(self) -> None:
-        """Cancel polling and close the chart window cleanly."""
         if self._auto_refresh_id is not None:
             try:
                 self.window.after_cancel(self._auto_refresh_id)
@@ -132,14 +167,42 @@ class CandleChartWindow:
                 pass
 
     def set_asset(self, symbol: str, row: dict[str, Any]) -> None:
-        """Switch this persistent chart view to another selected INDODAX asset."""
         if symbol == self.symbol and row == self.row:
             return
         self.symbol, self.row = symbol, dict(row)
         self.title_label.configure(text=f"{symbol} / IDR")
         self.signal.set("Memuat aset…")
-        self.detail.set("Arahkan kursor ke candle untuk melihat detail OHLCV.")
-        # Invalidate any in-flight request for the previously selected asset.
+        self._drawings.clear()
+        self._undo.clear()
+        self._redo.clear()
+        self._pending_point = None
+        self._plot_rows = []
+        self._plot_geometry = None
+        self.analysis = None
+        self._visible_start = 0
+        self._visible_count = 100
+        self._price_min = self._price_max = None
+        self.detail.set("Memuat data candle aset baru…")
+        self._draw()
+        self._request_generation += 1
+        self.busy = False
+        self.load()
+
+    def _on_timeframe_change(self, _value: str) -> None:
+        # Drawing anchors are tied to candle indices; clear them when candle spacing changes.
+        self._drawings.clear()
+        self._undo.clear()
+        self._redo.clear()
+        self._pending_point = None
+        self._visible_start = 0
+        self._visible_count = 100
+        self._price_min = self._price_max = None
+        self._plot_rows = []
+        self._plot_geometry = None
+        self.analysis = None
+        self.detail.set("Memuat timeframe…")
+        self._draw()
+        # Invalidate an older in-flight timeframe request before starting the new one.
         self._request_generation += 1
         self.busy = False
         self.load()
@@ -150,10 +213,11 @@ class CandleChartWindow:
         self.busy = True
         self._request_generation += 1
         generation = self._request_generation
-        symbol, row = self.symbol, dict(self.row)
-        self.refresh.configure(state="disabled", text="Loading…")
+        row = dict(self.row)
+        self.refresh.configure(state="disabled", text="…")
         self.status.set("Mengambil OHLC INDODAX…")
         minutes, days = TIMEFRAMES[self.tf.get()]
+
         def worker() -> None:
             try:
                 candles = self.fetcher(row, timeframe_minutes=minutes, lookback_days=days)
@@ -170,17 +234,22 @@ class CandleChartWindow:
         if not self.window.winfo_exists() or generation != self._request_generation:
             return
         self.busy = False
-        self.refresh.configure(state="normal", text="↻ Refresh")
+        self.refresh.configure(state="normal", text="↻")
         self.analysis = result if not error and result and result.get("available") else None
-        self._hover_index = None
         if error:
             self.status.set(f"Gagal mengambil candle: {error}")
             self.detail.set("Data candle tidak tersedia.")
         elif self.analysis:
             self.status.set(f"{self.analysis.get('candles_count', 0)} candle tertutup · {self.tf.get()}")
             self.signal.set(f"{self.analysis.get('signal', 'WAIT')} · {self.analysis.get('signal_reason', '')}")
-            self.detail.set(self._detail_text(self.analysis.get("candles", [])[-1])
-                            if self.analysis.get("candles") else "Data OHLCV belum tersedia.")
+            candles = self.analysis.get("candles", [])
+            self.detail.set(self._detail_text(candles[-1]) if candles else "Data OHLCV belum tersedia.")
+            if candles:
+                self._plot_rows = list(candles)
+                if not self._visible_start or not self._plot_geometry:
+                    self._fit()
+                else:
+                    self._visible_start = min(self._visible_start, max(0, len(candles) - 10))
         else:
             self.status.set("Belum ada candle tertutup yang valid.")
             self.signal.set("NO DATA")
@@ -189,7 +258,6 @@ class CandleChartWindow:
 
     @staticmethod
     def _price(value: Any) -> str:
-        """Format chart prices/volume as grouped decimals, never scientific notation."""
         try:
             numeric = float(value)
             if not math.isfinite(numeric):
@@ -197,14 +265,7 @@ class CandleChartWindow:
             if numeric == 0:
                 return "0"
             magnitude = abs(numeric)
-            if magnitude >= 1_000:
-                decimals = 0
-            elif magnitude >= 1:
-                decimals = 2
-            else:
-                # Preserve useful precision for low-priced IDR pairs without
-                # allowing float repr to switch to scientific notation.
-                decimals = min(12, max(2, 8 - math.floor(math.log10(magnitude))))
+            decimals = 0 if magnitude >= 1_000 else 2 if magnitude >= 1 else min(12, max(2, 8 - math.floor(math.log10(magnitude))))
             rendered = f"{numeric:,.{decimals}f}"
             if "." in rendered:
                 whole, fraction = rendered.split(".", 1)
@@ -216,10 +277,8 @@ class CandleChartWindow:
 
     @staticmethod
     def _detail_text(row: dict[str, Any]) -> str:
-        """Format the selected candle's timestamp and OHLCV values for the detail strip."""
         stamp = datetime.fromtimestamp(int(row["time"]), WIB).strftime("%d-%m-%Y %H:%M WIB")
-        open_price = float(row["open"])
-        close_price = float(row["close"])
+        open_price, close_price = float(row["open"]), float(row["close"])
         change = (close_price / open_price - 1) * 100 if open_price else 0.0
         return (
             f"{stamp}\n"
@@ -228,89 +287,369 @@ class CandleChartWindow:
             f"LOW  {CandleChartWindow._price(row['low'])}    "
             f"CLOSE  {CandleChartWindow._price(close_price)}    "
             f"CHANGE  {change:+.2f}%    "
-            f"VOLUME  {CandleChartWindow._price(row.get('volume', 0))}"
+            f"VOLUME  {CandleChartWindow._price(row.get('volume', 0))}    "
+            f"EMA 9  {CandleChartWindow._price(row.get('ema9'))}    "
+            f"VWAP  {CandleChartWindow._price(row.get('vwap'))}"
         )
 
-    def _on_motion(self, event: tk.Event) -> None:
-        if not self._plot_rows or not self._plot_geometry:
+    def _set_tool(self, tool: str) -> None:
+        self._tool = tool
+        self._pending_point = None
+        for key, button in self._tool_buttons.items():
+            button.configure(fg_color="#244d76" if key == tool else "#202d40")
+        instructions = {
+            "select": "Select · drag chart to pan · drag a drawing handle to edit",
+            "trend": "Trendline · click two anchor points",
+            "ray": "Ray · click two anchor points",
+            "horizontal": "Horizontal line · click a price level",
+            "vertical": "Vertical line · click a time",
+            "fib": "Fibonacci · click swing low and swing high"
+        }
+        self._tool_status.set(instructions[tool])
+        self.canvas.configure(cursor="crosshair" if tool == "select" else "tcross")
+
+    def _snapshot_drawings(self) -> None:
+        self._undo.append([dict(item) for item in self._drawings])
+        self._undo = self._undo[-50:]
+        self._redo.clear()
+
+    def _undo_drawing(self) -> None:
+        if self._undo:
+            self._redo.append([dict(item) for item in self._drawings])
+            self._drawings = self._undo.pop()
+            self._draw()
+
+    def _redo_drawing(self) -> None:
+        if self._redo:
+            self._undo.append([dict(item) for item in self._drawings])
+            self._drawings = self._redo.pop()
+            self._draw()
+
+    def _clear_drawings(self) -> None:
+        if self._drawings:
+            self._snapshot_drawings()
+            self._drawings.clear()
+            self._draw()
+
+    def _delete_selected(self) -> None:
+        selected = next((i for i, item in enumerate(self._drawings) if item.get("selected")), None)
+        if selected is not None:
+            self._snapshot_drawings()
+            self._drawings.pop(selected)
+            self._draw()
+
+    def _fit(self) -> None:
+        if not self._plot_rows:
             return
-        left, right, _top, _price_bottom, _volume_top, _bottom = self._plot_geometry
-        if event.x < left or event.x > right:
-            return
-        slot = (right - left) / len(self._plot_rows)
-        index = max(0, min(len(self._plot_rows) - 1, int((event.x - left) / slot)))
-        self._hover_index = index
-        row = self._plot_rows[index]
-        self.detail.set(self._detail_text(row))
+        self._visible_count = min(len(self._plot_rows), 100)
+        self._visible_start = max(0, len(self._plot_rows) - self._visible_count)
+        self._price_min = self._price_max = None
         self._draw()
+
+    def _zoom(self, factor: float) -> None:
+        self._zoom_at(self.canvas.winfo_width() / 2, factor)
+
+    def _zoom_at(self, x: int, factor: float) -> None:
+        if not self._plot_rows:
+            return
+        left, right, *_ = self._plot_geometry or (70, self.canvas.winfo_width() - 70, 0, 0, 0, 0)
+        old_count = self._visible_count
+        minimum_count = min(12, len(self._plot_rows))
+        new_count = min(len(self._plot_rows), max(minimum_count, int(old_count * factor)))
+        anchor_fraction = max(0.0, min(1.0, (x - left) / max(1, right - left)))
+        anchor_index = self._visible_start + anchor_fraction * old_count
+        self._visible_count = new_count
+        self._visible_start = max(0, min(len(self._plot_rows) - new_count,
+                                         int(anchor_index - anchor_fraction * new_count)))
+        self._price_min = self._price_max = None
+        self._draw()
+
+    def _on_wheel(self, event: tk.Event) -> None:
+        self._zoom_at(event.x, 0.8 if event.delta > 0 else 1.25)
+
+    def _point_to_data(self, x: float, y: float) -> tuple[int, float] | None:
+        if not self._plot_geometry or not self._plot_rows:
+            return None
+        left, right, top, price_bottom, _, _ = self._plot_geometry
+        if x < left or x > right or y < top or y > price_bottom:
+            return None
+        index = int(self._visible_start + (x - left) / max(1, right - left) * self._visible_count)
+        index = max(0, min(len(self._plot_rows) - 1, index))
+        lo, hi = self._price_bounds()
+        price = hi - (y - top) / max(1, price_bottom - top) * (hi - lo)
+        return index, price
+
+    def _on_press(self, event: tk.Event) -> None:
+        if self._plot_geometry:
+            left, right, top, price_bottom, _, _ = self._plot_geometry
+            if event.x >= right and top <= event.y <= price_bottom:
+                lo, hi = self._price_bounds()
+                self._drag = {"mode": "price_scale", "y": event.y, "lo": lo, "hi": hi}
+                return
+        point = self._point_to_data(event.x, event.y)
+        if point is None:
+            return
+        index, price = point
+        if self._tool != "select":
+            if self._tool in {"horizontal", "vertical"}:
+                self._snapshot_drawings()
+                self._drawings.append({"type": self._tool, "a": (index, price), "selected": True})
+                self._draw()
+            elif self._pending_point is None:
+                self._pending_point = point
+                self._tool_status.set("Pilih titik kedua…")
+            else:
+                self._snapshot_drawings()
+                kind = "fib" if self._tool == "fib" else self._tool
+                self._drawings.append({"type": kind, "a": self._pending_point, "b": point, "selected": True})
+                self._pending_point = None
+                self._draw()
+            return
+        handle = self._nearest_handle(event.x, event.y)
+        if handle:
+            drawing_index, endpoint = handle
+            self._snapshot_drawings()
+            self._drag = {"mode": "handle", "drawing": drawing_index, "endpoint": endpoint}
+        else:
+            hit = self._hit_test_drawing(event.x, event.y)
+            for item in self._drawings:
+                item["selected"] = False
+            if hit is not None:
+                self._snapshot_drawings()
+                self._drawings[hit]["selected"] = True
+                self._drag = {"mode": "move", "drawing": hit, "last": point}
+            else:
+                self._drag = {"mode": "pan", "x": event.x, "start": self._visible_start}
+            self._draw()
+
+    def _on_drag(self, event: tk.Event) -> None:
+        if not self._drag or not self._plot_geometry:
+            return
+        if self._drag["mode"] == "price_scale":
+            _left, _right, top, price_bottom, *_ = self._plot_geometry
+            height = max(1, price_bottom - top)
+            factor = math.exp(max(-3.0, min(3.0, (event.y - self._drag["y"]) / height * 3.0)))
+            center = (self._drag["lo"] + self._drag["hi"]) / 2
+            half = (self._drag["hi"] - self._drag["lo"]) * factor / 2
+            self._price_min, self._price_max = center - half, center + half
+            self._draw()
+        elif self._drag["mode"] == "pan":
+            left, right, *_ = self._plot_geometry
+            delta = int((self._drag["x"] - event.x) / max(1, right - left) * self._visible_count)
+            self._visible_start = max(0, min(max(0, len(self._plot_rows) - self._visible_count),
+                                             self._drag["start"] + delta))
+            self._draw()
+        elif self._drag["mode"] == "handle":
+            point = self._point_to_data(event.x, event.y)
+            if point:
+                drawing = self._drawings[self._drag["drawing"]]
+                drawing[self._drag["endpoint"]] = point
+                self._draw()
+        elif self._drag["mode"] == "move":
+            point = self._point_to_data(event.x, event.y)
+            if point:
+                drawing = self._drawings[self._drag["drawing"]]
+                previous = self._drag["last"]
+                di, dp = point[0] - previous[0], point[1] - previous[1]
+                for endpoint in ("a", "b"):
+                    value = drawing.get(endpoint)
+                    if value:
+                        drawing[endpoint] = (max(0, min(len(self._plot_rows)-1, value[0] + di)), value[1] + dp)
+                self._drag["last"] = point
+                self._draw()
+
+    def _on_release(self, _event: tk.Event) -> None:
+        self._drag = None
+
+    def _on_double_click(self, event: tk.Event) -> None:
+        if self._plot_geometry and event.x >= self._plot_geometry[1]:
+            self._price_min = self._price_max = None
+            self._draw()
+
+    def _on_right_click(self, event: tk.Event) -> None:
+        hit = self._hit_test_drawing(event.x, event.y)
+        if hit is not None:
+            self._snapshot_drawings()
+            self._drawings.pop(hit)
+            self._draw()
+
+    def _hit_test_drawing(self, x: float, y: float, tolerance: float = 9) -> int | None:
+        for i in range(len(self._drawings) - 1, -1, -1):
+            item = self._drawings[i]
+            a, b = item.get("a"), item.get("b")
+            if not a:
+                continue
+            ax, ay = self._data_to_point(a)
+            if item["type"] == "horizontal":
+                distance = abs(y - ay)
+            elif item["type"] == "vertical":
+                distance = abs(x - ax)
+            elif b:
+                bx, by = self._data_to_point(b)
+                if item["type"] == "fib":
+                    distances = [abs(y - (ay + (by-ay)*ratio))
+                                 for ratio in (0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0)]
+                    distance = min(distances)
+                else:
+                    dx, dy = bx-ax, by-ay
+                    length2 = dx*dx + dy*dy
+                    t = 0 if length2 == 0 else max(0, min(1, ((x-ax)*dx+(y-ay)*dy)/length2))
+                    distance = math.hypot(x-(ax+t*dx), y-(ay+t*dy))
+            else:
+                continue
+            if distance <= tolerance:
+                return i
+        return None
+
+    def _nearest_handle(self, x: float, y: float, tolerance: float = 10) -> tuple[int, str] | None:
+        best = None
+        for i, item in enumerate(self._drawings):
+            for endpoint in ("a", "b"):
+                point = item.get(endpoint)
+                if point is None:
+                    continue
+                px, py = self._data_to_point(point)
+                distance = math.hypot(px - x, py - y)
+                if distance <= tolerance and (best is None or distance < best[0]):
+                    best = (distance, i, endpoint)
+        return (best[1], best[2]) if best else None
+
+    def _data_to_point(self, point: tuple[int, float]) -> tuple[float, float]:
+        left, right, top, price_bottom, _, _ = self._plot_geometry
+        index, price = point
+        x = left + ((index - self._visible_start) + 0.5) / max(1, self._visible_count) * (right - left)
+        lo, hi = self._price_bounds()
+        y = price_bottom - (price - lo) / max(1e-12, hi - lo) * (price_bottom - top)
+        return x, y
+
+    def _price_bounds(self) -> tuple[float, float]:
+        if self._price_min is not None and self._price_max is not None:
+            return self._price_min, self._price_max
+        start = self._visible_start
+        rows = self._plot_rows[start:start + self._visible_count]
+        values = [float(row[key]) for row in rows for key in ("high", "low", "ema9", "vwap")
+                  if row.get(key) is not None]
+        if not values:
+            return 0.0, 1.0
+        lo, hi = min(values), max(values)
+        pad = max(hi - lo, abs(hi) * 0.002, 1e-9) * 0.08
+        return lo - pad, hi + pad
+
+    def _on_motion(self, event: tk.Event) -> None:
+        point = self._point_to_data(event.x, event.y)
+        if point and self._tool == "select" and not self._drag:
+            self._hover_index = point[0]
+            self._hover_y = event.y
+            self.detail.set(self._detail_text(self._plot_rows[point[0]]))
+            self._draw()
 
     def _on_leave(self, _event: tk.Event) -> None:
         self._hover_index = None
+        self._hover_y = None
         if self._plot_rows:
             self.detail.set(self._detail_text(self._plot_rows[-1]))
-        else:
-            self.detail.set("Menunggu data OHLCV INDODAX…")
         self._draw()
 
     def _draw(self) -> None:
         c = self.canvas
         c.delete("all")
-        if not self.analysis:
-            c.create_text(22, 22, anchor="nw", fill=MUTED, text="Chart akan tampil setelah data candle tersedia.")
+        if not self.analysis or not self._plot_rows:
+            c.create_text(14, 14, anchor="nw", fill=MUTED,
+                          text="Chart akan tampil setelah data candle INDODAX tersedia.")
             return
-        rows = self.analysis.get("candles", [])[-120:]
-        self._plot_rows = rows
-        if not rows:
-            return
-        w, h = max(320, c.winfo_width()), max(240, c.winfo_height())
-        left, right, top = 72, w - 22, 30
-        price_bottom, volume_top, bottom = h * .70, h * .77, h - 32
+        rows = self._plot_rows
+        w, h = max(320, c.winfo_width()), max(300, c.winfo_height())
+        left, right, top = 76, w - 72, 14
+        price_bottom, volume_top, bottom = h * .77, h * .81, h - 25
         self._plot_geometry = (left, right, top, price_bottom, volume_top, bottom)
-        values = [float(r[k]) for r in rows for k in ("high", "low", "ema9", "vwap") if r.get(k) is not None]
-        if not values:
+        visible = rows[self._visible_start:self._visible_start + self._visible_count]
+        if not visible:
             return
-        lo, hi = min(values), max(values)
-        pad = max(hi - lo, abs(hi) * .002, 1e-9) * .08
-        lo, hi = lo - pad, hi + pad
-        def y(v: float) -> float:
-            return price_bottom - (v - lo) / (hi - lo) * (price_bottom - top)
-        for i in range(5):
-            value = lo + (hi - lo) * i / 4
+        lo, hi = self._price_bounds()
+        def y(value: float) -> float:
+            return price_bottom - (value - lo) / max(1e-12, hi - lo) * (price_bottom - top)
+        for i in range(6):
+            value = lo + (hi - lo) * i / 5
             yy = y(value)
-            c.create_line(left, yy, right, yy, fill=BORDER)
-            c.create_text(left - 7, yy, text=self._price(value), fill=MUTED, anchor="e", font=("Segoe UI", 8))
+            c.create_line(left, yy, right, yy, fill=GRID)
+            c.create_text(right + 8, yy, text=self._price(value), fill=MUTED,
+                          anchor="w", font=("Segoe UI", 8))
         c.create_line(left, volume_top - 5, right, volume_top - 5, fill=BORDER)
-        c.create_text(left - 7, volume_top + 3, text="VOL", fill=MUTED, anchor="e", font=("Segoe UI", 8))
-        slot = (right - left) / len(rows)
-        body = max(2, min(10, slot * .62))
-        max_volume = max((float(r.get("volume") or 0) for r in rows), default=0) or 1
-        for i, r in enumerate(rows):
-            x = left + (i + .5) * slot
-            op, cl = float(r["open"]), float(r["close"])
-            color = GREEN if cl >= op else RED
-            c.create_line(x, y(float(r["high"])), x, y(float(r["low"])), fill=color)
-            c.create_rectangle(x-body/2, min(y(op), y(cl)), x+body/2,
-                               max(y(op), y(cl)) + (1 if op == cl else 0), fill=color, outline=color)
-            volume = max(0.0, float(r.get("volume") or 0))
-            volume_y = bottom - (volume / max_volume) * (bottom - volume_top)
-            c.create_rectangle(x-body/2, volume_y, x+body/2, bottom,
+        c.create_text(left - 8, volume_top + 2, text="VOL", fill=MUTED, anchor="e", font=("Segoe UI", 8))
+        slot = (right - left) / max(1, self._visible_count)
+        body = max(2, min(14, slot * 0.62))
+        max_volume = max((float(r.get("volume") or 0) for r in visible), default=0) or 1
+        for local_i, row in enumerate(visible):
+            absolute_i = self._visible_start + local_i
+            x = left + (local_i + 0.5) * slot
+            op, close = float(row["open"]), float(row["close"])
+            color = GREEN if close >= op else RED
+            c.create_line(x, y(float(row["high"])), x, y(float(row["low"])), fill=color, width=1)
+            c.create_rectangle(x - body/2, min(y(op), y(close)), x + body/2,
+                               max(y(op), y(close)) + (1 if op == close else 0),
                                fill=color, outline=color)
-        for key, color in (("ema9", BLUE), ("vwap", YELLOW)):
+            volume = max(0.0, float(row.get("volume") or 0))
+            volume_y = bottom - volume / max_volume * (bottom - volume_top)
+            c.create_rectangle(x - body/2, volume_y, x + body/2, bottom, fill=color, outline=color)
+            if local_i % max(1, int(self._visible_count / 8)) == 0:
+                stamp = datetime.fromtimestamp(int(row["time"]), WIB).strftime("%d/%m %H:%M")
+                c.create_text(x, bottom + 4, text=stamp, fill=MUTED, anchor="n", font=("Segoe UI", 7))
+        for key, color, enabled in (("ema9", BLUE, self.show_ema9.get()),
+                                    ("vwap", YELLOW, self.show_vwap.get())):
+            if not enabled:
+                continue
             previous = None
-            for i, r in enumerate(rows):
-                value = r.get(key)
+            for local_i, row in enumerate(visible):
+                value = row.get(key)
                 if value is None:
                     previous = None
                     continue
-                point = (left + (i + .5) * slot, y(float(value)))
+                point = (left + (local_i + 0.5) * slot, y(float(value)))
                 if previous:
                     c.create_line(*previous, *point, fill=color, width=2)
                 previous = point
-        if self._hover_index is not None and self._hover_index < len(rows):
-            x = left + (self._hover_index + .5) * slot
-            c.create_line(x, top, x, bottom, fill=TEXT, dash=(3, 3), width=1)
-            c.create_rectangle(x-body/2-2, top, x+body/2+2, price_bottom,
-                               outline=TEXT, width=1)
-        last = rows[-1]
-        c.create_text(right, top - 10, anchor="ne", fill=TEXT, font=("Segoe UI", 9, "bold"),
-                      text=f"Close {self._price(last['close'])}   EMA9 {self._price(last.get('ema9'))}   VWAP {self._price(last.get('vwap'))}")
+        # Drawings are data-anchored, so they stay attached to candles when panning/zooming.
+        for drawing_i, item in enumerate(self._drawings):
+            a = item.get("a")
+            b = item.get("b")
+            if not a:
+                continue
+            ax, ay = self._data_to_point(a)
+            selected = item.get("selected", False)
+            color = "#ffffff" if selected else PURPLE
+            if item["type"] == "horizontal":
+                c.create_line(left, ay, right, ay, fill=color, width=2, dash=(5, 3))
+            elif item["type"] == "vertical":
+                c.create_line(ax, top, ax, bottom, fill=color, width=2, dash=(5, 3))
+            elif b:
+                bx, by = self._data_to_point(b)
+                if item["type"] == "ray" and bx != ax:
+                    slope = (by - ay) / (bx - ax)
+                    bx, by = right, ay + slope * (right - ax)
+                c.create_line(ax, ay, bx, by, fill=color, width=2)
+                if item["type"] == "fib":
+                    for ratio in (0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0):
+                        fy = ay + (by - ay) * ratio
+                        c.create_line(left, fy, right, fy, fill=PURPLE, dash=(3, 4), width=1)
+                        c.create_text(right - 4, fy - 8, text=f"{ratio:.1%}", fill=PURPLE, anchor="e")
+            if selected:
+                for point in (a, b):
+                    if point:
+                        px, py = self._data_to_point(point)
+                        c.create_oval(px-5, py-5, px+5, py+5, fill="#ffffff", outline=PURPLE, width=2)
+        if self._hover_index is not None and self._visible_start <= self._hover_index < self._visible_start + len(visible):
+            local = self._hover_index - self._visible_start
+            x = left + (local + 0.5) * slot
+            c.create_line(x, top, x, bottom, fill=TEXT, dash=(2, 3))
+            if self._hover_y is not None and top <= self._hover_y <= price_bottom:
+                c.create_line(left, self._hover_y, right, self._hover_y, fill=TEXT, dash=(2, 3))
+        last = visible[-1]
+        overlay_text = []
+        if self.show_ema9.get():
+            overlay_text.append(f"EMA 9 {self._price(last.get('ema9'))}")
+        if self.show_vwap.get():
+            overlay_text.append(f"VWAP {self._price(last.get('vwap'))}")
+        c.create_text(right, top + 2, anchor="ne", fill=TEXT, font=("Segoe UI", 9, "bold"),
+                      text="     ".join(overlay_text))
+        c.create_text(left + 2, top + 2, anchor="nw", fill=MUTED, font=("Segoe UI", 8),
+                      text=f"{self.symbol}/IDR  ·  {self.tf.get()}  ·  {self._visible_count} bars")
