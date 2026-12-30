@@ -75,7 +75,13 @@
     });
   });
   el("clear").addEventListener("click", () => chart.removeOverlay());
-  el("fit").addEventListener("click", () => chart.scrollToRealTime());
+  el("fit").addEventListener("click", () => {
+    const bars = chart.getDataList();
+    if (!bars.length) return;
+    const availableWidth = Math.max(200, el("chart").clientWidth - 100);
+    chart.setBarSpace(Math.max(2, Math.min(20, availableWidth / bars.length)));
+    chart.scrollToRealTime();
+  });
 
   function formatPrice(value) {
     if (value == null || !Number.isFinite(Number(value))) return "—";
