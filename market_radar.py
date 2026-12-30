@@ -2475,10 +2475,10 @@ class MarketRadarApp:
         )
         self.density_button.pack(side="right", padx=(7, 0))
         self.chart_button = ctk.CTkButton(
-            crypto_toolbar, text="Candlestick chart", command=self.open_selected_chart,
-            width=118, height=29, corner_radius=8, fg_color=COLORS["panel2"],
-            hover_color="#293b51", text_color=COLORS["text"], border_width=1,
-            border_color=COLORS["border"], font=("Segoe UI", 9),
+            crypto_toolbar, text="▥  Candlestick Chart", command=self.open_selected_chart,
+            width=148, height=31, corner_radius=8, fg_color="#2367a5",
+            hover_color="#2f7fc4", text_color=COLORS["white"], border_width=1,
+            border_color=COLORS["blue"], font=("Segoe UI", 10, "bold"),
         )
         self.chart_button.pack(side="right", padx=(7, 0))
 
