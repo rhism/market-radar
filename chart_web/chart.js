@@ -72,7 +72,7 @@
       chart.createOverlay(button.dataset.overlay);
     });
   });
-    el("clear").addEventListener("click", () => chart.removeOverlay());
+  el("clear").addEventListener("click", () => chart.removeOverlay());
   el("fit").addEventListener("click", () => chart.scrollToRealTime());
 
   function formatPrice(value) {
@@ -113,6 +113,14 @@
   }
 
   window.marketRadarUpdate = applySnapshot;
+  window.marketRadarClear = () => {
+    latestPayload = null;
+    indicatorValues.EMA9.clear();
+    indicatorValues.VWAP.clear();
+    chart.resetData();
+    el("ohlcv").textContent = "Waiting for valid closed INDODAX candles…";
+    status.textContent = "No valid closed candles";
+  };
   window.marketRadarChartReady = true;
   status.textContent = "KLineCharts ready · waiting for Market Radar data bridge";
   window.addEventListener("resize", () => chart.resize());
