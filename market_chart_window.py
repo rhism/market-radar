@@ -46,6 +46,7 @@ class CandleChartWindow:
         self._price_max: float | None = None
         self._plot_geometry: tuple[float, float, float, float, float, float] | None = None
         self._hover_index: int | None = None
+        self._hover_y: float | None = None
         self._tool = "select"
         self._pending_point: tuple[int, float] | None = None
         self._drawings: list[dict[str, Any]] = []
@@ -523,11 +524,13 @@ class CandleChartWindow:
         point = self._point_to_data(event.x, event.y)
         if point and self._tool == "select" and not self._drag:
             self._hover_index = point[0]
+            self._hover_y = event.y
             self.detail.set(self._detail_text(self._plot_rows[point[0]]))
             self._draw()
 
     def _on_leave(self, _event: tk.Event) -> None:
         self._hover_index = None
+        self._hover_y = None
         if self._plot_rows:
             self.detail.set(self._detail_text(self._plot_rows[-1]))
         self._draw()
@@ -554,8 +557,8 @@ class CandleChartWindow:
             value = lo + (hi - lo) * i / 5
             yy = y(value)
             c.create_line(left, yy, right, yy, fill=GRID)
-            c.create_text(left - 8, yy, text=self._price(value), fill=MUTED,
-                          anchor="e", font=("Segoe UI", 8))
+            c.create_text(right + 8, yy, text=self._price(value), fill=MUTED,
+                          anchor="w", font=("Segoe UI", 8))
         c.create_line(left, volume_top - 5, right, volume_top - 5, fill=BORDER)
         c.create_text(left - 8, volume_top + 2, text="VOL", fill=MUTED, anchor="e", font=("Segoe UI", 8))
         slot = (right - left) / max(1, self._visible_count)
@@ -623,6 +626,8 @@ class CandleChartWindow:
             local = self._hover_index - self._visible_start
             x = left + (local + 0.5) * slot
             c.create_line(x, top, x, bottom, fill=TEXT, dash=(2, 3))
+            if self._hover_y is not None and top <= self._hover_y <= price_bottom:
+                c.create_line(left, self._hover_y, right, self._hover_y, fill=TEXT, dash=(2, 3))
         last = visible[-1]
         overlay_text = []
         if self.show_ema9.get():
