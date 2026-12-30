@@ -56,6 +56,32 @@
     }
   });
 
+  // Keep a single data loader for the lifetime of this chart. It serves
+  // the latest complete Python snapshot whenever KLineCharts requests init.
+  chart.setDataLoader({
+    getBars: ({ type, callback }) => {
+      const data = type === "init" ? (latestPayload?.candles || []) : [];
+      callback(data, { forward: false, backward: false });
+      if (type === "init") {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const rendered = chart.getDataList().length;
+          status.textContent = rendered === data.length
+            ? rendered + " candles rendered · " + (latestPayload?.timeframe || "—") + " · INDODAX"
+            : "Data mismatch · received " + data.length + " / rendered " + rendered;
+          if (pendingViewport) {
+            const viewport = pendingViewport;
+            pendingViewport = null;
+            chart.setBarSpace(viewport.barSpace);
+            if (viewport.followLatest) chart.scrollToRealTime();
+            else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
+          } else {
+            chart.scrollToRealTime();
+          }
+        }));
+      }
+    }
+  });
+
   function setIndicatorVisibility(name, visible) {
     visibleIndicators[name] = visible;
     const indicator = name === "EMA9" ? "MR_EMA9" : "MR_VWAP";
@@ -94,7 +120,7 @@
     if (!bars.length) { status.textContent = "Belum ada candle untuk di-fit"; return; }
     const availableWidth = Math.max(200, el("chart").clientWidth - 100);
     const barSpace = Math.max(2, Math.min(20, availableWidth / bars.length));
-    chart.setBarSpace({ bar: barSpace });
+    chart.setBarSpace(barSpace);
     chart.scrollToRealTime();
   });
 
@@ -231,33 +257,8 @@
     });
     chart.setPeriod(payload.period || { span: 1, type: "hour" });
 
-    // KLineCharts v10 requires symbol + period + loader to be ready in this
-    // order. Replacing the loader triggers a fresh init load for each Python
-    // snapshot; avoid resetData(), which can race the incoming snapshot.
-    chart.setDataLoader({
-      getBars: ({ type, callback }) => {
-        const data = type === "init" ? (latestPayload?.candles || []) : [];
-        // Return no more pages: Python supplies a complete bounded snapshot.
-        window.setTimeout(() => callback(data, { forward: false, backward: false }), 0);
-        if (type === "init") {
-          window.setTimeout(() => {
-            const rendered = chart.getDataList().length;
-            status.textContent = rendered === data.length
-              ? rendered + " candles rendered · " + (latestPayload?.timeframe || "—") + " · INDODAX"
-              : "Data mismatch · received " + data.length + " / rendered " + rendered;
-            if (pendingViewport) {
-              const viewport = pendingViewport;
-              pendingViewport = null;
-              chart.setBarSpace(viewport.barSpace);
-              if (viewport.followLatest) chart.scrollToRealTime();
-              else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
-            } else {
-              chart.scrollToRealTime();
-            }
-          }, 30);
-        }
-      }
-    });
+    // Refresh the current snapshot without replacing the loader.
+    chart.resetData();
     setIndicatorVisibility("EMA9", visibleIndicators.EMA9);
     setIndicatorVisibility("VWAP", visibleIndicators.VWAP);
   }
