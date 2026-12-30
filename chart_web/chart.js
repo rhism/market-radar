@@ -465,6 +465,17 @@
     renderOhlcv(source ? { ...source, ...candle } : candle);
   });
 
+  // In select mode the drawing canvas is transparent to pointer input, so
+  // Lightweight Charts retains native pan/zoom. Clicks can still select an
+  // existing drawing for deletion; drawing placement uses the overlay canvas.
+  chart.subscribeClick((param) => {
+    if (activeTool !== "select" || !param?.point || param.time == null) return;
+    const price = candleSeries.coordinateToPrice(param.point.y);
+    if (!Number.isFinite(price) || typeof param.time !== "number") return;
+    selectedDrawing = hitDrawing({ time: param.time, price });
+    redrawDrawings();
+  });
+
   function applySnapshot(payload) {
     if (!payload || !Array.isArray(payload.candles)) return;
     const sameContext = currentContext &&
