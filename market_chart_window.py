@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import sys
 import threading
 import tkinter as tk
@@ -149,10 +150,19 @@ class CandleChartWindow:
                 from tkwry import WebView
 
                 web_root = Path(__file__).resolve().parent / "chart_web"
+                local_app_data = Path(
+                    os.environ.get(
+                        "LOCALAPPDATA",
+                        str(Path.home() / "AppData" / "Local"),
+                    )
+                )
+                webview_data = local_app_data / "MarketRadar" / "WebView2"
+                webview_data.mkdir(parents=True, exist_ok=True)
                 if (web_root / "index.html").is_file():
                     self.webview = WebView(
                         self.chart_panel,
                         app=str(web_root),
+                        user_data_dir=str(webview_data),
                         csp=("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
                              "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                              "font-src 'self' data:; connect-src 'self'; object-src 'none'; "
