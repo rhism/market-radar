@@ -15,6 +15,10 @@ class TradingViewChartTests(unittest.TestCase):
         self.assertIn("zoomIn()", CHART_HTML)
         self.assertIn("zoomOut()", CHART_HTML)
         self.assertIn("subscribeCrosshairMove", CHART_HTML)
+        self.assertIn("Trendline", CHART_HTML)
+        self.assertIn("Horizontal line", CHART_HTML)
+        self.assertIn("clearDrawings()", CHART_HTML)
+        self.assertIn("coordinateToPrice", CHART_HTML)
 
     def test_server_serves_html_and_live_snapshot_on_loopback(self):
         snapshot = {
