@@ -28,13 +28,17 @@
     name: "MR_EMA9", shortName: "EMA 9", series: "price",
     figures: [{ key: "value", title: "EMA 9: ", type: "line" }],
     styles: { lines: [{ color: "#77b6ff", size: 2, style: "solid" }] },
-    calc: (bars) => bars.map((bar) => ({ value: indicatorValues.EMA9.get(bar.timestamp) ?? null }))
+    calc: (bars) => Object.fromEntries(bars.map((bar) => [
+      bar.timestamp, { value: indicatorValues.EMA9.get(bar.timestamp) ?? null }
+    ]))
   });
   K.registerIndicator({
     name: "MR_VWAP", shortName: "VWAP", series: "price",
     figures: [{ key: "value", title: "VWAP: ", type: "line" }],
     styles: { lines: [{ color: "#f1c66d", size: 2, style: "solid" }] },
-    calc: (bars) => bars.map((bar) => ({ value: indicatorValues.VWAP.get(bar.timestamp) ?? null }))
+    calc: (bars) => Object.fromEntries(bars.map((bar) => [
+      bar.timestamp, { value: indicatorValues.VWAP.get(bar.timestamp) ?? null }
+    ]))
   });
 
   chart = K.init("chart", {
@@ -54,6 +58,22 @@
       crosshair: { horizontal: { line: { color: "#8fa3bc", style: "dashed" } },
         vertical: { line: { color: "#8fa3bc", style: "dashed" } } }
     }
+  });
+
+  // KLineCharts 10.x accepts historical data only through setDataLoader.
+  // Keep one stable loader and let Python replace its in-memory snapshot.
+  let latestBars = [];
+  let configuredTicker = "INDODAX";
+  let configuredPeriod = { span: 1, type: "hour" };
+  chart.setSymbol({ ticker: configuredTicker, pricePrecision: 2, volumePrecision: 0 });
+  chart.setPeriod(configuredPeriod);
+  chart.setDataLoader({
+    getBars: ({ callback }) => {
+      const snapshot = latestBars.slice();
+      window.setTimeout(() => callback(snapshot, { forward: false, backward: false }), 0);
+    },
+    subscribeBar: () => {},
+    unsubscribeBar: () => {}
   });
 
   function setIndicatorVisibility(name, visible) {
@@ -224,17 +244,24 @@
     const last = bars[bars.length - 1];
     renderOhlcv(last || null);
 
-    chart.setSymbol({
-      ticker: payload.symbol || "INDODAX",
-      pricePrecision,
-      volumePrecision
-    });
-    chart.setPeriod(payload.period || { span: 1, type: "hour" });
-
-    // This app already owns a complete, closed-candle snapshot from Python.
-    // applyNewData is the correct direct-data API; resetData() asks the loader
-    // for another page and can clear the chart when that page is empty.
-    chart.applyNewData(bars);
+    // Update the loader's backing snapshot before changing symbol/period.
+    // In v10, setSymbol/setPeriod/resetData trigger getBars; applyNewData was
+    // removed and must never be called.
+    latestBars = bars;
+    const nextTicker = payload.symbol || "INDODAX";
+    const nextPeriod = payload.period || { span: 1, type: "hour" };
+    const tickerChanged = nextTicker !== configuredTicker;
+    const periodChanged = nextPeriod.span !== configuredPeriod.span ||
+      nextPeriod.type !== configuredPeriod.type;
+    if (tickerChanged) {
+      configuredTicker = nextTicker;
+      chart.setSymbol({ ticker: configuredTicker, pricePrecision, volumePrecision });
+    }
+    if (periodChanged) {
+      configuredPeriod = { span: nextPeriod.span, type: nextPeriod.type };
+      chart.setPeriod(configuredPeriod);
+    }
+    if (!tickerChanged && !periodChanged) chart.resetData();
     requestAnimationFrame(() => {
       if (pendingViewport) {
         const viewport = pendingViewport;
@@ -265,7 +292,8 @@
     pendingViewport = null;
     indicatorValues.EMA9.clear();
     indicatorValues.VWAP.clear();
-    chart.applyNewData([]);
+    latestBars = [];
+    chart.resetData();
     el("ohlcv").textContent = "Waiting for valid closed INDODAX candles…";
     status.textContent = "No valid closed candles";
   };
