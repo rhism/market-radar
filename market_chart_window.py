@@ -29,8 +29,12 @@ class CandleChartWindow:
         self._plot_rows: list[dict[str, Any]] = []
         self._plot_geometry: tuple[float, float, float, float, float, float] | None = None
         self._hover_index: int | None = None
+        self._auto_refresh_ms = 30_000
+        self._auto_refresh_id: str | None = None
         self._build()
+        self.window.protocol("WM_DELETE_WINDOW", self.close)
         self.load()
+        self._schedule_auto_refresh()
 
     def _build(self) -> None:
         header = ctk.CTkFrame(self.window, fg_color="transparent")
@@ -48,6 +52,8 @@ class CandleChartWindow:
                           command=lambda _v: self.load(), width=85).pack(side="left", padx=5, pady=7)
         self.refresh = ctk.CTkButton(bar, text="↻ Refresh", command=self.load, width=100)
         self.refresh.pack(side="left", padx=8, pady=7)
+        ctk.CTkLabel(bar, text="● Auto refresh · 30s", text_color=GREEN,
+                     font=("Segoe UI", 9, "bold")).pack(side="left", padx=(4, 8), pady=7)
         self.status = tk.StringVar(value="Candle tertutup · sumber INDODAX")
         ctk.CTkLabel(bar, textvariable=self.status, text_color=MUTED,
                      font=("Segoe UI", 9)).pack(side="right", padx=12)
@@ -73,6 +79,38 @@ class CandleChartWindow:
         ctk.CTkLabel(self.window,
             text="Candle yang sudah ditutup saja · Harga dalam IDR · Volume sesuai data OHLC INDODAX",
             text_color=MUTED, font=("Segoe UI", 9)).pack(anchor="w", padx=20, pady=(0, 12))
+
+    def _schedule_auto_refresh(self) -> None:
+        """Poll INDODAX every 30 seconds while this chart window remains open."""
+        try:
+            if self.window.winfo_exists():
+                self._auto_refresh_id = self.window.after(self._auto_refresh_ms, self._auto_refresh)
+        except tk.TclError:
+            self._auto_refresh_id = None
+
+    def _auto_refresh(self) -> None:
+        self._auto_refresh_id = None
+        try:
+            if not self.window.winfo_exists():
+                return
+            # load() skips this tick if a previous request is still running.
+            self.load()
+            self._schedule_auto_refresh()
+        except tk.TclError:
+            self._auto_refresh_id = None
+
+    def close(self) -> None:
+        """Cancel polling and close the chart window cleanly."""
+        if self._auto_refresh_id is not None:
+            try:
+                self.window.after_cancel(self._auto_refresh_id)
+            except tk.TclError:
+                pass
+            self._auto_refresh_id = None
+        try:
+            self.window.destroy()
+        except tk.TclError:
+            pass
 
     def load(self) -> None:
         if self.busy or not self.window.winfo_exists():
