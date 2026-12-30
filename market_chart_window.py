@@ -1,5 +1,6 @@
 """Lightweight INDODAX candle chart window with hover details and volume."""
 from __future__ import annotations
+import math
 import threading
 import tkinter as tk
 from datetime import datetime, timezone, timedelta
@@ -159,9 +160,29 @@ class CandleChartWindow:
 
     @staticmethod
     def _price(value: Any) -> str:
+        """Format chart prices/volume as grouped decimals, never scientific notation."""
         try:
-            return f"{float(value):,.8g}"
-        except (TypeError, ValueError):
+            numeric = float(value)
+            if not math.isfinite(numeric):
+                return "—"
+            if numeric == 0:
+                return "0"
+            magnitude = abs(numeric)
+            if magnitude >= 1_000:
+                decimals = 0
+            elif magnitude >= 1:
+                decimals = 2
+            else:
+                # Preserve useful precision for low-priced IDR pairs without
+                # allowing float repr to switch to scientific notation.
+                decimals = min(12, max(2, 8 - math.floor(math.log10(magnitude))))
+            rendered = f"{numeric:,.{decimals}f}"
+            if "." in rendered:
+                whole, fraction = rendered.split(".", 1)
+                fraction = fraction.rstrip("0")
+                rendered = whole if not fraction else whole + "." + fraction
+            return rendered
+        except (TypeError, ValueError, OverflowError):
             return "—"
 
     def _on_motion(self, event: tk.Event) -> None:
@@ -214,7 +235,7 @@ class CandleChartWindow:
             value = lo + (hi - lo) * i / 4
             yy = y(value)
             c.create_line(left, yy, right, yy, fill=BORDER)
-            c.create_text(left - 7, yy, text=f"{value:,.5g}", fill=MUTED, anchor="e", font=("Segoe UI", 8))
+            c.create_text(left - 7, yy, text=self._price(value), fill=MUTED, anchor="e", font=("Segoe UI", 8))
         c.create_line(left, volume_top - 5, right, volume_top - 5, fill=BORDER)
         c.create_text(left - 7, volume_top + 3, text="VOL", fill=MUTED, anchor="e", font=("Segoe UI", 8))
         slot = (right - left) / len(rows)
