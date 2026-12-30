@@ -47,6 +47,6 @@ Python calls `window.marketRadarUpdate(payload)` after the page is loaded:
 
 ## Current chart tools
 
-Trend segment, ray, horizontal / vertical levels, Fibonacci retracement, parallel channel, brush, undo/redo support from KLineCharts, clear drawings, fit-to-latest, EMA 9 and VWAP visibility.
+Trend segment, ray, horizontal / vertical levels, Fibonacci retracement, parallel channel, brush, clear drawings, fit-to-history, crosshair-linked OHLCV, EMA 9 and VWAP visibility.
 
 The native chart fallback remains available and is not removed.
