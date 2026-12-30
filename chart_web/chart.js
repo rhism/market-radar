@@ -82,34 +82,61 @@
     }
   });
 
-  chart.createIndicator("VOL");
-  chart.createIndicator({ name: "MR_EMA9", paneId: "candle_pane" }, true);
-  chart.createIndicator({ name: "MR_VWAP", paneId: "candle_pane" }, true);
-
   function setIndicatorVisibility(name, visible) {
     visibleIndicators[name] = visible;
     const indicator = name === "EMA9" ? "MR_EMA9" : "MR_VWAP";
-    chart.overrideIndicator({ name: indicator, paneId: "candle_pane", visible });
+    try {
+      chart.overrideIndicator({ name: indicator, paneId: "candle_pane", visible });
+    } catch (error) {
+      status.textContent = "Indicator error: " + error.message;
+    }
   }
+
+  // Bind controls before creating optional indicators. A failure in an
+  // indicator must never leave the entire toolbar inert.
   el("ema-toggle").addEventListener("change", e => setIndicatorVisibility("EMA9", e.target.checked));
   el("vwap-toggle").addEventListener("change", e => setIndicatorVisibility("VWAP", e.target.checked));
 
   document.querySelectorAll("[data-overlay]").forEach(button => {
     button.addEventListener("click", () => {
-      if (selectedOverlayButton) selectedOverlayButton.classList.remove("active");
-      selectedOverlayButton = button;
-      button.classList.add("active");
-      chart.createOverlay(button.dataset.overlay);
+      try {
+        const id = chart.createOverlay(button.dataset.overlay);
+        if (!id) throw new Error("Overlay tidak didukung: " + button.dataset.overlay);
+        if (selectedOverlayButton) selectedOverlayButton.classList.remove("active");
+        selectedOverlayButton = button;
+        button.classList.add("active");
+        status.textContent = "Tool aktif: " + button.title;
+      } catch (error) {
+        status.textContent = "Gagal mengaktifkan tool: " + error.message;
+      }
     });
   });
-  el("clear").addEventListener("click", () => chart.removeOverlay());
+  el("clear").addEventListener("click", () => {
+    try { chart.removeOverlay(); selectedOverlayButton?.classList.remove("active"); selectedOverlayButton = null; }
+    catch (error) { status.textContent = "Clear error: " + error.message; }
+  });
   el("fit").addEventListener("click", () => {
     const bars = chart.getDataList();
-    if (!bars.length) return;
+    if (!bars.length) { status.textContent = "Belum ada candle untuk di-fit"; return; }
     const availableWidth = Math.max(200, el("chart").clientWidth - 100);
-    chart.setBarSpace(Math.max(2, Math.min(20, availableWidth / bars.length)));
+    const barSpace = Math.max(2, Math.min(20, availableWidth / bars.length));
+    chart.setBarSpace({ bar: barSpace });
     chart.scrollToRealTime();
   });
+
+  // Indicators are optional: create them independently so one bad indicator
+  // cannot stop chart interaction or data rendering.
+  try {
+    const volumeId = chart.createIndicator("VOL");
+    const volume = chart.getIndicators({ name: "VOL" })[0];
+    if (volume?.paneId) chart.setPaneOptions({ id: volume.paneId, height: 92, minHeight: 64, dragEnabled: true });
+  } catch (error) {
+    status.textContent = "Volume pane error: " + error.message;
+  }
+  try { chart.createIndicator({ name: "MR_EMA9", paneId: "candle_pane" }, true); }
+  catch (error) { status.textContent = "EMA 9 indicator error: " + error.message; }
+  try { chart.createIndicator({ name: "MR_VWAP", paneId: "candle_pane" }, true); }
+  catch (error) { status.textContent = "VWAP indicator error: " + error.message; }
 
   let pricePrecision = 0;
   let volumePrecision = 2;
