@@ -401,6 +401,7 @@ class CandleChartWindow:
             for item in self._drawings:
                 item["selected"] = False
             if hit is not None:
+                self._snapshot_drawings()
                 self._drawings[hit]["selected"] = True
                 self._drag = {"mode": "move", "drawing": hit, "last": point}
             else:
