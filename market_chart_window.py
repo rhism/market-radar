@@ -6,6 +6,7 @@ import tkinter as tk
 from datetime import datetime, timezone, timedelta
 from typing import Any, Callable
 import customtkinter as ctk
+from tradingview_chart import TradingViewChartServer
 
 TIMEFRAMES = {"1m": (1, 2), "15m": (15, 14), "30m": (30, 28), "1H": (60, 5),
               "4H": (240, 20), "1D": (1440, 90), "3D": (4320, 180), "1W": (10080, 365)}
@@ -38,6 +39,7 @@ class CandleChartWindow:
         self._hover_index: int | None = None
         self._auto_refresh_ms = 30_000
         self._auto_refresh_id: str | None = None
+        self._tradingview_server: TradingViewChartServer | None = None
         self._build()
         if not self.embedded:
             self.window.protocol("WM_DELETE_WINDOW", self.close)
@@ -64,6 +66,8 @@ class CandleChartWindow:
         ctk.CTkLabel(bar, text="● Auto refresh · 30s", text_color=GREEN,
                      font=("Segoe UI", 9, "bold")).pack(side="left", padx=(4, 8), pady=7)
         self.status = tk.StringVar(value="Candle tertutup · sumber INDODAX")
+        self.tradingview_button = ctk.CTkButton(bar, text="TradingView Chart", command=self._open_tradingview, width=132)
+        self.tradingview_button.pack(side="left", padx=(4, 8), pady=7)
         ctk.CTkLabel(bar, textvariable=self.status, text_color=MUTED,
                      font=("Segoe UI", 9)).pack(side="right", padx=12)
         legend = ctk.CTkFrame(self.window, fg_color="transparent")
@@ -125,11 +129,33 @@ class CandleChartWindow:
             except tk.TclError:
                 pass
             self._auto_refresh_id = None
+        if self._tradingview_server is not None:
+            self._tradingview_server.close()
+            self._tradingview_server = None
         if not self.embedded:
             try:
                 self.window.destroy()
             except tk.TclError:
                 pass
+
+    def _tradingview_payload(self) -> dict[str, Any]:
+        analysis = self.analysis or {}
+        return {
+            "symbol": self.symbol,
+            "timeframe": self.tf.get(),
+            "signal": analysis.get("signal", "NO DATA"),
+            "signal_reason": analysis.get("signal_reason", ""),
+            "candles": analysis.get("candles", []),
+        }
+
+    def _open_tradingview(self) -> None:
+        try:
+            if self._tradingview_server is None:
+                self._tradingview_server = TradingViewChartServer(self._tradingview_payload)
+            self._tradingview_server.open()
+            self.status.set("TradingView chart dibuka · data lokal INDODAX")
+        except Exception as exc:
+            self.status.set(f"TradingView gagal dibuka: {type(exc).__name__}: {str(exc)[:100]}")
 
     def set_asset(self, symbol: str, row: dict[str, Any]) -> None:
         """Switch this persistent chart view to another selected INDODAX asset."""
