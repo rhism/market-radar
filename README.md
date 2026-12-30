@@ -3,7 +3,7 @@
 ## What's new in v1.15.0
 
 - **Native interactive Candles chart:** the native Tkinter chart remains the fallback, with pan/zoom, fit, crosshair OHLCV, editable trendlines/rays, horizontal and vertical levels, Fibonacci retracement, selection handles, undo/redo, delete, and clear drawings.
-- **KLineCharts embedded-host migration (in progress):** Windows can render KLineCharts inside the existing Candles panel through a child WebView2 host. It does not open a separate browser window or move Market Radar to a website. The host is optional and falls back to the native chart if unavailable.
+- **TradingView Lightweight Charts embedded renderer (migration under test):** Windows can render TradingView Lightweight Charts inside the existing Candles panel through a child WebView2 host. It uses INDODAX candles supplied by Python, not TradingView market data. The host is optional and falls back to the native chart if unavailable.
 - **Existing market analysis preserved:** closed INDODAX candles, original EMA 9 and VWAP calculations, volume, timeframes, asset switching, and 30-second refresh remain the data source. The browser-side chart receives Python-computed EMA 9 and VWAP; it does not recalculate trading signals.
 
 ## What's new in v1.14.0
