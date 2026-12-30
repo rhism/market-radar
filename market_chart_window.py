@@ -1,7 +1,8 @@
-"""Lightweight INDODAX candle chart window; uses Tk Canvas, no plotting dependency."""
+"""Lightweight INDODAX candle chart window with hover details and volume."""
 from __future__ import annotations
 import threading
 import tkinter as tk
+from datetime import datetime, timezone, timedelta
 from typing import Any, Callable
 import customtkinter as ctk
 
@@ -9,6 +10,7 @@ TIMEFRAMES = {"1m": (1, 2), "15m": (15, 14), "30m": (30, 28), "1H": (60, 5),
               "4H": (240, 20), "1D": (1440, 90), "3D": (4320, 180), "1W": (10080, 365)}
 BG, PANEL, BORDER = "#0c111b", "#141d2b", "#29364a"
 TEXT, MUTED, GREEN, RED, BLUE, YELLOW = "#e6edf7", "#93a4bb", "#47d7a0", "#ff737e", "#77b6ff", "#f1c66d"
+WIB = timezone(timedelta(hours=7), name="WIB")
 
 
 class CandleChartWindow:
@@ -19,11 +21,14 @@ class CandleChartWindow:
         self.fetcher, self.analyzer = fetcher, analyzer
         self.window = ctk.CTkToplevel(parent)
         self.window.title(f"Market Radar · {symbol}/IDR Candles")
-        self.window.geometry("1040x650")
-        self.window.minsize(760, 500)
+        self.window.geometry("1080x720")
+        self.window.minsize(820, 560)
         self.window.configure(fg_color=BG)
         self.window.transient(parent)
         self.busy, self.analysis = False, None
+        self._plot_rows: list[dict[str, Any]] = []
+        self._plot_geometry: tuple[float, float, float, float, float, float] | None = None
+        self._hover_index: int | None = None
         self._build()
         self.load()
 
@@ -46,14 +51,27 @@ class CandleChartWindow:
         self.status = tk.StringVar(value="Candle tertutup · sumber INDODAX")
         ctk.CTkLabel(bar, textvariable=self.status, text_color=MUTED,
                      font=("Segoe UI", 9)).pack(side="right", padx=12)
+        legend = ctk.CTkFrame(self.window, fg_color="transparent")
+        legend.pack(fill="x", padx=20, pady=(0, 6))
+        for label, color in (("EMA 9", BLUE), ("VWAP · reset 00:00 WIB", YELLOW),
+                             ("Volume", MUTED), ("Bullish", GREEN), ("Bearish", RED)):
+            item = ctk.CTkFrame(legend, fg_color="transparent")
+            item.pack(side="left", padx=(0, 18))
+            tk.Canvas(item, width=16, height=8, bg=color, highlightthickness=0).pack(side="left", padx=(0, 5))
+            ctk.CTkLabel(item, text=label, text_color=TEXT, font=("Segoe UI", 9)).pack(side="left")
         panel = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=12,
                              border_width=1, border_color=BORDER)
         panel.pack(fill="both", expand=True, padx=16, pady=(0, 8))
-        self.canvas = tk.Canvas(panel, background=PANEL, highlightthickness=0)
+        self.canvas = tk.Canvas(panel, background=PANEL, highlightthickness=0, cursor="crosshair")
         self.canvas.pack(fill="both", expand=True, padx=8, pady=8)
         self.canvas.bind("<Configure>", lambda _e: self._draw())
+        self.canvas.bind("<Motion>", self._on_motion)
+        self.canvas.bind("<Leave>", self._on_leave)
+        self.detail = tk.StringVar(value="Arahkan kursor ke candle untuk melihat detail OHLCV.")
+        ctk.CTkLabel(self.window, textvariable=self.detail, text_color=TEXT,
+                     font=("Consolas", 10), anchor="w").pack(fill="x", padx=20, pady=(0, 5))
         ctk.CTkLabel(self.window,
-            text="EMA 9 (biru)     VWAP reset 00:00 WIB (kuning)     ·     Candle yang sudah ditutup saja",
+            text="Candle yang sudah ditutup saja · Harga dalam IDR · Volume sesuai data OHLC INDODAX",
             text_color=MUTED, font=("Segoe UI", 9)).pack(anchor="w", padx=20, pady=(0, 12))
 
     def load(self) -> None:
@@ -81,14 +99,48 @@ class CandleChartWindow:
         self.busy = False
         self.refresh.configure(state="normal", text="↻ Refresh")
         self.analysis = result if not error and result and result.get("available") else None
+        self._hover_index = None
         if error:
             self.status.set(f"Gagal mengambil candle: {error}")
+            self.detail.set("Data candle tidak tersedia.")
         elif self.analysis:
             self.status.set(f"{self.analysis.get('candles_count', 0)} candle tertutup · {self.tf.get()}")
             self.signal.set(f"{self.analysis.get('signal', 'WAIT')} · {self.analysis.get('signal_reason', '')}")
+            self.detail.set("Arahkan kursor ke candle untuk melihat detail OHLCV.")
         else:
             self.status.set("Belum ada candle tertutup yang valid.")
             self.signal.set("NO DATA")
+        self._draw()
+
+    @staticmethod
+    def _price(value: Any) -> str:
+        try:
+            return f"{float(value):,.8g}"
+        except (TypeError, ValueError):
+            return "—"
+
+    def _on_motion(self, event: tk.Event) -> None:
+        if not self._plot_rows or not self._plot_geometry:
+            return
+        left, right, _top, _price_bottom, _volume_top, _bottom = self._plot_geometry
+        if event.x < left or event.x > right:
+            return
+        slot = (right - left) / len(self._plot_rows)
+        index = max(0, min(len(self._plot_rows) - 1, int((event.x - left) / slot)))
+        self._hover_index = index
+        row = self._plot_rows[index]
+        stamp = datetime.fromtimestamp(int(row["time"]), WIB).strftime("%d-%m-%Y %H:%M WIB")
+        change = (float(row["close"]) / float(row["open"]) - 1) * 100 if row["open"] else 0
+        self.detail.set(
+            f"{stamp}   O {self._price(row['open'])}   H {self._price(row['high'])}   "
+            f"L {self._price(row['low'])}   C {self._price(row['close'])}   "
+            f"Δ {change:+.2f}%   Vol {self._price(row.get('volume', 0))}"
+        )
+        self._draw()
+
+    def _on_leave(self, _event: tk.Event) -> None:
+        self._hover_index = None
+        self.detail.set("Arahkan kursor ke candle untuk melihat detail OHLCV.")
         self._draw()
 
     def _draw(self) -> None:
@@ -97,11 +149,14 @@ class CandleChartWindow:
         if not self.analysis:
             c.create_text(22, 22, anchor="nw", fill=MUTED, text="Chart akan tampil setelah data candle tersedia.")
             return
-        rows = self.analysis.get("candles", [])[-100:]
+        rows = self.analysis.get("candles", [])[-120:]
+        self._plot_rows = rows
         if not rows:
             return
         w, h = max(320, c.winfo_width()), max(240, c.winfo_height())
-        left, right, top, bottom = 64, w - 20, 24, h - 42
+        left, right, top = 72, w - 22, 30
+        price_bottom, volume_top, bottom = h * .70, h * .77, h - 32
+        self._plot_geometry = (left, right, top, price_bottom, volume_top, bottom)
         values = [float(r[k]) for r in rows for k in ("high", "low", "ema9", "vwap") if r.get(k) is not None]
         if not values:
             return
@@ -109,14 +164,17 @@ class CandleChartWindow:
         pad = max(hi - lo, abs(hi) * .002, 1e-9) * .08
         lo, hi = lo - pad, hi + pad
         def y(v: float) -> float:
-            return bottom - (v - lo) / (hi - lo) * (bottom - top)
+            return price_bottom - (v - lo) / (hi - lo) * (price_bottom - top)
         for i in range(5):
             value = lo + (hi - lo) * i / 4
             yy = y(value)
             c.create_line(left, yy, right, yy, fill=BORDER)
             c.create_text(left - 7, yy, text=f"{value:,.5g}", fill=MUTED, anchor="e", font=("Segoe UI", 8))
+        c.create_line(left, volume_top - 5, right, volume_top - 5, fill=BORDER)
+        c.create_text(left - 7, volume_top + 3, text="VOL", fill=MUTED, anchor="e", font=("Segoe UI", 8))
         slot = (right - left) / len(rows)
         body = max(2, min(10, slot * .62))
+        max_volume = max((float(r.get("volume") or 0) for r in rows), default=0) or 1
         for i, r in enumerate(rows):
             x = left + (i + .5) * slot
             op, cl = float(r["open"]), float(r["close"])
@@ -124,6 +182,10 @@ class CandleChartWindow:
             c.create_line(x, y(float(r["high"])), x, y(float(r["low"])), fill=color)
             c.create_rectangle(x-body/2, min(y(op), y(cl)), x+body/2,
                                max(y(op), y(cl)) + (1 if op == cl else 0), fill=color, outline=color)
+            volume = max(0.0, float(r.get("volume") or 0))
+            volume_y = bottom - (volume / max_volume) * (bottom - volume_top)
+            c.create_rectangle(x-body/2, volume_y, x+body/2, bottom,
+                               fill=color, outline=color)
         for key, color in (("ema9", BLUE), ("vwap", YELLOW)):
             previous = None
             for i, r in enumerate(rows):
@@ -135,6 +197,11 @@ class CandleChartWindow:
                 if previous:
                     c.create_line(*previous, *point, fill=color, width=2)
                 previous = point
+        if self._hover_index is not None and self._hover_index < len(rows):
+            x = left + (self._hover_index + .5) * slot
+            c.create_line(x, top, x, bottom, fill=TEXT, dash=(3, 3), width=1)
+            c.create_rectangle(x-body/2-2, top, x+body/2+2, price_bottom,
+                               outline=TEXT, width=1)
         last = rows[-1]
-        c.create_text(right, top, anchor="ne", fill=TEXT, font=("Segoe UI", 9, "bold"),
-                      text=f"Close {last['close']:,.8g}   EMA9 {last.get('ema9', '—')}   VWAP {last.get('vwap', '—')}")
+        c.create_text(right, top - 10, anchor="ne", fill=TEXT, font=("Segoe UI", 9, "bold"),
+                      text=f"Close {self._price(last['close'])}   EMA9 {self._price(last.get('ema9'))}   VWAP {self._price(last.get('vwap'))}")
