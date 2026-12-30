@@ -48,7 +48,7 @@ class EmbeddedChartBridgeTests(unittest.TestCase):
 
     def get_payload(self, chart):
         self.assertEqual(len(chart.webview.scripts), 1)
-        match = re.search(r"marketRadarUpdate\\((\\{.*\\})\\);", chart.webview.scripts[0])
+        match = re.search(r"marketRadarUpdate\((\{.*\})\);", chart.webview.scripts[0])
         self.assertIsNotNone(match)
         return json.loads(match.group(1))
 
