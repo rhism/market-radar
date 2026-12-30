@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market Radar Candles</title>
+<script src="https://cdn.jsdelivr.net/npm/klinecharts@10.1.2/dist/umd/klinecharts.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#0c111b;--panel:#141d2b;--border:#29364a;--text:#e6edf7;--muted:#93a4bb;--blue:#77b6ff;--yellow:#f1c66d}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--text);font:12px "Segoe UI",sans-serif}
+#root{height:100%;width:100%;display:flex;flex-direction:column;min-height:0}
+#toolbar{height:38px;min-height:38px;display:flex;align-items:center;gap:4px;padding:3px 7px;background:var(--panel);border-bottom:1px solid var(--border);overflow-x:auto;white-space:nowrap}
+button{height:28px;padding:0 9px;border:1px solid transparent;border-radius:4px;background:transparent;color:#c7d3e2;font:12px "Segoe UI",sans-serif;cursor:pointer}
+button:hover{background:#243449;border-color:#3a506d}
+button.active{background:#244d76;border-color:#4b8ac4;color:#fff}
+.sep{height:20px;width:1px;background:var(--border);margin:0 4px;flex:none}
+#toolStatus{margin-left:auto;color:var(--muted);padding:0 7px;flex:none}
+#chart{flex:1;min-height:0;width:100%;background:var(--bg)}
+#loadError{position:absolute;inset:44px 12px auto 12px;color:#ff9a9a;background:#291b24;padding:10px;border:1px solid #653744;border-radius:5px;display:none}
+</style>
+</head>
+<body>
+<div id="root">
+  <div id="toolbar">
+    <button id="select" class="active" title="Select drawings">↖ Select</button>
+    <span class="sep"></span>
+    <button data-tool="segment" title="Trend line">╱ Trend</button>
+    <button data-tool="rayLine" title="Ray">↗ Ray</button>
+    <button data-tool="straightLine" title="Extended line">／ Line</button>
+    <button data-tool="horizontalStraightLine" title="Horizontal line">— Horizontal</button>
+    <button data-tool="horizontalRayLine" title="Horizontal ray">⇢ H-Ray</button>
+    <button data-tool="verticalStraightLine" title="Vertical line">│ Vertical</button>
+    <button data-tool="fibonacciLine" title="Fibonacci retracement">Fibonacci</button>
+    <button data-tool="parallelStraightLine" title="Parallel channel">Channel</button>
+    <button data-tool="brush" title="Freehand brush">Brush</button>
+    <button data-tool="simpleAnnotation" title="Text annotation">Text</button>
+    <span class="sep"></span>
+    <button id="clear" title="Remove all drawings">Clear drawings</button>
+    <span id="toolStatus">Select · drag chart to pan · right-click drawing to remove</span>
+  </div>
+  <div id="chart"></div>
+  <div id="loadError"></div>
+</div>
+<script>
+(() => {
+  const errorBox = document.getElementById('loadError');
+  if (!window.klinecharts) {
+    errorBox.style.display = 'block';
+    errorBox.textContent = 'KLineChart library did not load. Check your internet connection and restart the Candles page.';
+    return;
+  }
+  const K = window.klinecharts;
+  const valueByTime = new Map();
+  let bars = [];
+  let currentSymbol = 'BTC/IDR';
+  let currentPeriod = {span:1,type:'hour'};
+  let chart = null;
+  let activeTool = 'select';
+
+  K.registerIndicator({
+    name:'MR_EMA9',
+    shortName:'EMA 9',
+    series:'price',
+    figures:[{key:'value',title:'EMA 9: ',type:'line'}],
+    calc:(dataList)=>dataList.map(k=>({value:valueByTime.get(k.timestamp)?.ema9 ?? null}))
+  });
+  K.registerIndicator({
+    name:'MR_VWAP',
+    shortName:'VWAP',
+    series:'price',
+    figures:[{key:'value',title:'VWAP: ',type:'line'}],
+    calc:(dataList)=>dataList.map(k=>({value:valueByTime.get(k.timestamp)?.vwap ?? null}))
+  });
+
+  function periodFrom(tf) {
+    const map = {
+      '1m':{span:1,type:'minute'}, '15m':{span:15,type:'minute'},
+      '30m':{span:30,type:'minute'}, '1H':{span:1,type:'hour'},
+      '4H':{span:4,type:'hour'}, '1D':{span:1,type:'day'},
+      '3D':{span:3,type:'day'}, '1W':{span:1,type:'week'}
+    };
+    return map[tf] || {span:1,type:'hour'};
+  }
+  function init() {
+    chart = K.init('chart', {
+      styles:'dark',
+      locale:'en-US',
+      timezone:'Asia/Jakarta',
+      layout:{barSpaceLimit:{min:3,max:40},pane:{minHeight:90},yAxis:{position:'right'}},
+      // Keep the candle pane tall and the volume pane compact.
+      grid:{show:true,horizontal:{show:true,color:'#202c3d'},vertical:{show:true,color:'#202c3d'}}
+    });
+    chart.setSymbol({ticker:currentSymbol,pricePrecision:8,volumePrecision:4});
+    chart.setPeriod(currentPeriod);
+    chart.setDataLoader({
+      getBars:({callback})=>callback(bars,{forward:false,backward:false})
+    });
+    chart.createIndicator({name:'MR_EMA9',paneId:'candle_pane'},true);
+    chart.createIndicator({name:'MR_VWAP',paneId:'candle_pane'},true);
+    chart.createIndicator('VOL');
+    chart.subscribeAction('onCrosshairChange', payload => {
+      const k = payload && (payload.kLineData || payload.data);
+      if (k && Number.isFinite(Number(k.timestamp))) {
+        window.ipc?.postMessage(JSON.stringify({
+          type:'crosshair',timestamp:k.timestamp,open:k.open,high:k.high,
+          low:k.low,close:k.close,volume:k.volume,
+          ema9:valueByTime.get(k.timestamp)?.ema9,
+          vwap:valueByTime.get(k.timestamp)?.vwap
+        }));
+      }
+    });
+    chart.scrollToRealTime();
+  }
+  function setTool(name) {
+    activeTool=name;
+    document.querySelectorAll('[data-tool],#select').forEach(b=>b.classList.remove('active'));
+    if(name==='select') document.getElementById('select').classList.add('active');
+    else document.querySelector('[data-tool="'+name+'"]')?.classList.add('active');
+    document.getElementById('toolStatus').textContent =
+      name==='select' ? 'Select · drag chart to pan · right-click drawing to remove' : 'Drawing: '+name+' · click chart to place points';
+  }
+  function draw(name) {
+    if(!chart)return;
+    setTool(name);
+    chart.createOverlay(name);
+  }
+  document.getElementById('select').addEventListener('click',()=>setTool('select'));
+  document.querySelectorAll('[data-tool]').forEach(button=>{
+    button.addEventListener('click',()=>draw(button.dataset.tool));
+  });
+  document.getElementById('clear').addEventListener('click',()=>{
+    if(chart) chart.removeOverlay();
+    setTool('select');
+  });
+
+  window.setMarketData = payload => {
+    if(!chart) init();
+    currentSymbol=(payload.symbol || 'BTC')+'/IDR';
+    currentPeriod=periodFrom(payload.timeframe);
+    const rows=Array.isArray(payload.candles)?payload.candles:[];
+    valueByTime.clear();
+    bars=rows.map(row=>{
+      const timestamp=Math.trunc(Number(row.time)*1000);
+      valueByTime.set(timestamp,{ema9:row.ema9==null?null:Number(row.ema9),vwap:row.vwap==null?null:Number(row.vwap)});
+      return {
+        timestamp,open:Number(row.open),high:Number(row.high),low:Number(row.low),
+        close:Number(row.close),volume:Number(row.volume||0)
+      };
+    }).filter(k=>Number.isFinite(k.timestamp)&&[k.open,k.high,k.low,k.close].every(Number.isFinite));
+    chart.setSymbol({ticker:currentSymbol,pricePrecision:8,volumePrecision:4});
+    chart.setPeriod(currentPeriod);
+    chart.resetData();
+    document.getElementById('toolStatus').textContent =
+      currentSymbol+' · '+(payload.timeframe||'')+' · '+bars.length+' closed candles';
+  };
+  window.addEventListener('resize',()=>chart?.resize());
+  window.ipc?.postMessage(JSON.stringify({type:'ready'}));
+})();
+</script>
+</body>
+</html>
