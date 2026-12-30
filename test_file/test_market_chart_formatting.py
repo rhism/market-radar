@@ -12,6 +12,8 @@ class ChartNumberFormattingTests(unittest.TestCase):
 
     def test_normal_values_trim_unneeded_zeroes(self):
         self.assertEqual(CandleChartWindow._price(123.4500), "123.45")
+        self.assertEqual(CandleChartWindow._price(1000), "1,000")
+        self.assertEqual(CandleChartWindow._price(1200), "1,200")
 
     def test_invalid_and_non_finite_values_are_hidden(self):
         self.assertEqual(CandleChartWindow._price(float("inf")), "—")
