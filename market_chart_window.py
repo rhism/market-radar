@@ -195,7 +195,28 @@ class CandleChartWindow:
                         except tk.TclError:
                             self._send_chart_snapshot()
                         return {"ok": True}
-                    # KLineCharts owns its own header and drawing toolbar; hide the
+                    
+                    @self.webview.rpc("refresh_chart")
+                    def _refresh_chart() -> dict[str, bool]:
+                        try:
+                            self.window.after(0, self.load)
+                        except tk.TclError:
+                            pass
+                        return {"ok": True}
+
+                    @self.webview.rpc("set_timeframe")
+                    def _set_chart_timeframe(timeframe: str) -> dict[str, bool]:
+                        def apply_timeframe() -> None:
+                            if timeframe not in TIMEFRAMES or timeframe == self.tf.get():
+                                return
+                            self.tf.set(timeframe)
+                            self._on_timeframe_change(timeframe)
+                        try:
+                            self.window.after(0, apply_timeframe)
+                        except tk.TclError:
+                            pass
+                        return {"ok": True}
+                    # Embedded chart owns its own header and drawing toolbar; hide the
                     # duplicate native Tk controls while the embedded chart is active.
                     self._hide_native_controls()
                     self.status.set("Menyiapkan chart tertanam…")
@@ -244,7 +265,7 @@ class CandleChartWindow:
             self.webview.focus()
         except Exception:
             pass
-        self.status.set("KLineCharts · INDODAX")
+        self.status.set("TradingView Lightweight Charts · INDODAX")
         self._send_chart_snapshot()
 
     def _on_webview_page_load(self, event, _url: str) -> None:
