@@ -341,7 +341,8 @@ class CandleChartWindow:
             return
         left, right, *_ = self._plot_geometry or (70, self.canvas.winfo_width() - 70, 0, 0, 0, 0)
         old_count = self._visible_count
-        new_count = max(12, min(len(self._plot_rows), int(old_count * factor)))
+        minimum_count = min(12, len(self._plot_rows))
+        new_count = min(len(self._plot_rows), max(minimum_count, int(old_count * factor)))
         anchor_fraction = max(0.0, min(1.0, (x - left) / max(1, right - left)))
         anchor_index = self._visible_start + anchor_fraction * old_count
         self._visible_count = new_count
