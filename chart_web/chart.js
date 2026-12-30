@@ -19,7 +19,6 @@
   let emaSeries;
   let vwapSeries;
   let volumeSeries;
-  let currentPayload = null;
   let currentContext = null;
   let latestBars = [];
   let activeTool = "select";
@@ -176,7 +175,8 @@
     const selected = index === selectedDrawing;
     const color = selected ? "#ffffff" : "#b48cff";
     const lineWidth = selected ? 2.5 : 1.8;
-    const p = item.points || [];
+    const p = [...(item.points || [])];
+    if (item.preview) p.push(item.preview);
     if (!p.length) return;
 
     if (item.type === "horizontal") {
@@ -499,7 +499,6 @@
       });
     });
     const bars = Array.from(unique.values()).sort((a, b) => a.time - b.time);
-    currentPayload = payload;
     currentContext = { symbol: payload.symbol, timeframe: payload.timeframe };
     latestBars = bars;
 
@@ -539,7 +538,6 @@
         (currentContext.symbol !== context.symbol || currentContext.timeframe !== context.timeframe)) {
       drawings = []; undoStack = []; redoStack = []; selectedDrawing = -1;
     }
-    currentPayload = null;
     latestBars = [];
     candleSeries.setData([]);
     emaSeries.setData([]);
