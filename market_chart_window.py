@@ -146,7 +146,7 @@ class CandleChartWindow:
         if sys.platform == "win32":
             try:
                 from pathlib import Path
-                from tkwry import PageLoadEvent, WebView
+                from tkwry import WebView
 
                 web_root = Path(__file__).resolve().parent / "chart_web"
                 if (web_root / "index.html").is_file():
@@ -665,7 +665,8 @@ class CandleChartWindow:
                 self._send_chart_snapshot()
             elif self._webview_ready and self._webview_page_loaded:
                 try:
-                    self.webview.eval_js("window.marketRadarClear && window.marketRadarClear();")
+                    context = json.dumps({"symbol": self.symbol, "timeframe": self.tf.get()})
+                    self.webview.eval_js(f"window.marketRadarClear && window.marketRadarClear({context});")
                 except Exception:
                     pass
             return
