@@ -2749,6 +2749,12 @@ class MarketRadarApp:
             self.market_price_cards.pack_forget()
         elif not self.market_price_cards.winfo_manager():
             self.market_price_cards.pack(fill="x", padx=16, pady=(0, 10), before=self.page_body)
+        # Let the focused chart use more of the application window; restore the
+        # standard dashboard margins when leaving Candles.
+        if page == "candles":
+            self.page_body.pack_configure(padx=6, pady=(0, 2))
+        else:
+            self.page_body.pack_configure(padx=16, pady=(0, 10))
         self.market_page.pack_forget()
         self.reads_page.pack_forget()
         self.candles_page.pack_forget()
