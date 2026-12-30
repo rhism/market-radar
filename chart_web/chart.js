@@ -55,6 +55,31 @@
         vertical: { line: { color: "#8fa3bc", style: "dashed" } } }
     }
   });
+  // Register the loader once. It reads the latest Python snapshot whenever
+  // KLineCharts requests an initial load or a refresh.
+  chart.setDataLoader({
+    getBars: ({ type, callback }) => {
+      const data = type === "init" ? (latestPayload?.candles || []) : [];
+      callback(data, { forward: false, backward: false });
+      if (type === "init") {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const rendered = chart.getDataList().length;
+          status.textContent = rendered === data.length
+            ? rendered + " candles rendered · " + (latestPayload?.timeframe || "—") + " · INDODAX"
+            : "Data mismatch · received " + data.length + " / rendered " + rendered;
+          if (pendingViewport) {
+            const viewport = pendingViewport;
+            pendingViewport = null;
+            chart.setBarSpace(viewport.barSpace);
+            if (viewport.followLatest) chart.scrollToRealTime();
+            else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
+          } else {
+            chart.scrollToRealTime();
+          }
+        }));
+      }
+    }
+  });
 
   chart.createIndicator("VOL");
   chart.createIndicator({ name: "MR_EMA9", paneId: "candle_pane" }, true);
@@ -90,13 +115,20 @@
     const latest = bars[bars.length - 1];
     const price = Math.abs(Number(latest?.close));
     if (!Number.isFinite(price) || price === 0) return 2;
-    // INDODAX IDR pairs are generally quoted in whole rupiah at high prices.
-    // Keep useful fractional precision for low-priced assets without forcing
-    // every BTC/IDR label to display twelve trailing decimal places.
     if (price >= 1000) return 0;
     if (price >= 1) return 2;
     if (price >= 0.01) return 4;
     if (price >= 0.0001) return 6;
+    return 8;
+  }
+
+  function inferVolumePrecision(bars) {
+    const volume = Math.abs(Number(bars[bars.length - 1]?.volume));
+    if (!Number.isFinite(volume) || volume === 0) return 2;
+    if (volume >= 100) return 0;
+    if (volume >= 1) return 2;
+    if (volume >= 0.01) return 4;
+    if (volume >= 0.0001) return 6;
     return 8;
   }
 
@@ -180,40 +212,15 @@
     const last = bars[bars.length - 1];
     renderOhlcv(last || null);
 
-    // KLineCharts 10 starts its initial data request only after symbol, period,
-    // and loader are all configured. Register them in that documented order.
+    // KLineCharts requests data only after symbol, period, and loader are ready.
+    // The loader was registered once during chart initialization.
     chart.setSymbol({
       ticker: payload.symbol || "INDODAX",
       pricePrecision,
-      volumePrecision: 8
+      volumePrecision: inferVolumePrecision(bars)
     });
     chart.setPeriod(payload.period || { span: 1, type: "hour" });
-    chart.setDataLoader({
-      getBars: ({ type, callback }) => {
-        const data = type === "init" ? (latestPayload?.candles || []) : [];
-        // No historical pagination is available from this in-memory snapshot.
-        callback(data, { forward: false, backward: false });
-        if (type === "init") {
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-            const rendered = chart.getDataList().length;
-            status.textContent = rendered === data.length
-              ? rendered + " candles rendered · " + (latestPayload?.timeframe || "—") + " · INDODAX"
-              : "Data mismatch · received " + data.length + " / rendered " + rendered;
-            if (pendingViewport) {
-              const viewport = pendingViewport;
-              pendingViewport = null;
-              chart.setBarSpace(viewport.barSpace);
-              if (viewport.followLatest) chart.scrollToRealTime();
-              else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
-            } else {
-              chart.scrollToRealTime();
-            }
-          }));
-        }
-      }
-    });
-    // Force a fresh init load when the same symbol/timeframe is refreshed.
-    chart.resetData();
+    if (sameContext) chart.resetData();
     setIndicatorVisibility("EMA9", visibleIndicators.EMA9);
     setIndicatorVisibility("VWAP", visibleIndicators.VWAP);
   }
