@@ -25,7 +25,7 @@ from anomaly_radar import (
 )
 
 APP_NAME = "Market Radar"
-APP_VERSION = "1.13.9"
+APP_VERSION = "1.14.0"
 WIB = timezone(timedelta(hours=7), name="WIB")
 INDODAX_URL = "https://indodax.com/api/summaries"
 INDODAX_PAIRS_URL = "https://indodax.com/api/pairs"
@@ -2359,22 +2359,21 @@ class MarketRadarApp:
             border_color=COLORS["border"], font=("Segoe UI", 10),
         )
         self.api_docs_button.grid(row=0, column=3, padx=(5, 0))
-        self.clock_label = ctk.CTkLabel(
-            controls, text="WIB --:--:--", text_color=COLORS["muted"],
-            font=("Segoe UI", 10), anchor="e",
-        )
-        self.clock_label.grid(row=1, column=0, columnspan=4, sticky="e", pady=(2, 0))
-
         self.status_var = tk.StringVar(value="Menghubungkan ke sumber data publik…")
         status_bar = ctk.CTkFrame(
-            self.root, fg_color=COLORS["panel2"], corner_radius=9, height=34,
+            self.root, fg_color=COLORS["panel2"], corner_radius=9, height=36,
         )
         status_bar.pack(fill="x", padx=16, pady=(0, 9))
         status_bar.pack_propagate(False)
         ctk.CTkLabel(
             status_bar, textvariable=self.status_var, text_color=COLORS["muted"],
-            font=("Segoe UI", 10), anchor="w",
-        ).pack(fill="both", expand=True, padx=13, pady=0)
+            font=("Segoe UI", 9), anchor="w",
+        ).pack(side="left", fill="both", expand=True, padx=(13, 8), pady=0)
+        self.clock_label = ctk.CTkLabel(
+            status_bar, text="Memuat waktu WIB…", text_color=COLORS["text"],
+            font=("Segoe UI", 9, "bold"), anchor="e",
+        )
+        self.clock_label.pack(side="right", padx=(8, 13), pady=0)
 
         self.market_price_cards = ctk.CTkFrame(self.root, fg_color="transparent", corner_radius=0)
         self.market_price_cards.pack(fill="x", padx=16, pady=(0, 10))
@@ -2712,10 +2711,6 @@ class MarketRadarApp:
             text="Public data only · AI is optional/manual · No trading or wallet access · Quotes may be delayed · Not financial advice",
             text_color=COLORS["muted"], font=("Segoe UI", 9), anchor="w",
         ).pack(fill="x", padx=16, pady=(0, 6))
-        ctk.CTkLabel(
-            self.candles_page, text="CANDLES  ·  INDODAX OHLCV",
-            text_color=COLORS["muted"], font=("Segoe UI", 10, "bold"), anchor="w",
-        ).pack(fill="x", padx=16, pady=(2, 2))
         self.candles_placeholder = ctk.CTkLabel(
             self.candles_page, text="Belum ada aset dipilih.",
             text_color=COLORS["muted"], font=("Segoe UI", 13),
@@ -2877,7 +2872,7 @@ class MarketRadarApp:
 
     def _clock_tick(self)->None:
         if not self.closing:
-            self.clock_label.configure(text=now_wib().strftime("%A, %d %b %Y · %H:%M:%S WIB"))
+            self.clock_label.configure(text=now_wib().strftime("%A, %d %B %Y · %H:%M:%S WIB"))
             self.root.after(1000,self._clock_tick)
 
     def _auto_refresh_tick(self)->None:
@@ -2918,10 +2913,10 @@ class MarketRadarApp:
         self._render_crypto();self._render_macro();self._render_cards();self._render_analysis();self._render_news()
         self.refreshing=False;self.update_button.configure(state="normal",text="↻ Update now")
         if errors:
-            self.status_var.set(f"Refresh dicek {retrieved.strftime('%d %b %Y %H:%M:%S WIB')} · sebagian sumber gagal: {'; '.join(errors)[:220]} · data terakhir yang berhasil tetap ditampilkan")
+            self.status_var.set(f"Refresh dicek · sebagian sumber gagal: {'; '.join(errors)[:220]} · data terakhir yang berhasil tetap ditampilkan")
         else:
             count_crypto=sum(1 for d in self.crypto_data.values() if d.get("available"));count_macro=sum(1 for d in self.macro_data.values() if d.get("available"))
-            self.status_var.set(f"Refresh dicek {retrieved.strftime('%d %b %Y %H:%M:%S WIB')} · INDODAX {count_crypto}/{len(CRYPTO_ASSETS)} aset · pasar global {count_macro}/{len(MACRO_ASSETS)} quote")
+            self.status_var.set(f"Refresh dicek · INDODAX {count_crypto}/{len(CRYPTO_ASSETS)} aset · pasar global {count_macro}/{len(MACRO_ASSETS)} quote")
 
     def _anomaly_tick(self) -> None:
         """Poll the public all-pairs IDR ticker independently of the 90s dashboard refresh."""
