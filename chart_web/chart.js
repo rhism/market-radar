@@ -10,6 +10,12 @@
     return;
   }
 
+  window.addEventListener("error", event => {
+    const message = "Chart runtime error: " + (event.message || "unknown JavaScript error");
+    status.textContent = message;
+    if (window.tkwry?.invoke) window.tkwry.invoke("chart_engine_failed", { message }).catch(() => {});
+  });
+
   const indicatorValues = { EMA9: new Map(), VWAP: new Map() };
   let chart = null;
   let latestPayload = null;
