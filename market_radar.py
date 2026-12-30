@@ -387,7 +387,12 @@ def fetch_indodax_ohlc(row: dict[str, Any], timeframe_minutes: int = 60,
         raise RuntimeError("Pair IDR tidak valid untuk request OHLC.")
     end = int(time.time())
     start = end - max(1, int(lookback_days)) * 86400
-    query = urllib.parse.urlencode({"from": start, "to": end, "symbol": symbol, "tf": str(timeframe_minutes)})
+    # INDODAX expects minute strings for intraday intervals, but literal
+    # 1D / 3D / 1W tokens for daily and longer candles (not 1440/4320/10080).
+    api_timeframe = {1440: "1D", 4320: "3D", 10080: "1W"}.get(
+        int(timeframe_minutes), str(int(timeframe_minutes))
+    )
+    query = urllib.parse.urlencode({"from": start, "to": end, "symbol": symbol, "tf": api_timeframe})
     request = urllib.request.Request(
         INDODAX_OHLC_URL + "?" + query,
         headers={"User-Agent": f"MarketRadar/{APP_VERSION}", "Accept": "application/json"},
