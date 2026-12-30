@@ -141,17 +141,23 @@ class CandleChartWindow:
 
         self.webview = None
         self._webview_ready = False
+        self._webview_page_loaded = False
         self._webview_error: str | None = None
         if sys.platform == "win32":
             try:
                 from pathlib import Path
-                from tkwry import WebView
+                from tkwry import PageLoadEvent, WebView
 
                 web_root = Path(__file__).resolve().parent / "chart_web"
                 if (web_root / "index.html").is_file():
                     self.webview = WebView(
                         self.chart_panel,
                         app=str(web_root),
+                        csp=("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
+                             "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                             "font-src 'self' data:; connect-src 'self'; object-src 'none'; "
+                             "base-uri 'self'; frame-ancestors 'none'"),
+                        on_page_load=self._on_webview_page_load,
                         default_context_menus=False,
                         hotkeys_zoom=False,
                         open_external=False,
@@ -175,9 +181,19 @@ class CandleChartWindow:
         self.status.set("KLineCharts · INDODAX")
         self._send_chart_snapshot()
 
+    def _on_webview_page_load(self, event, _url: str) -> None:
+        try:
+            from tkwry import PageLoadEvent
+            if event == PageLoadEvent.Finished:
+                self._webview_page_loaded = True
+                self._send_chart_snapshot()
+        except Exception:
+            pass
+
     def _on_webview_failed(self, error: Exception) -> None:
         self._webview_error = f"{type(error).__name__}: {str(error)[:140]}"
         self._webview_ready = False
+        self._webview_page_loaded = False
         if self.webview is not None:
             try:
                 self.webview.destroy()
@@ -194,7 +210,7 @@ class CandleChartWindow:
             pass
 
     def _send_chart_snapshot(self) -> None:
-        if not self.webview or not self._webview_ready or not self.analysis:
+        if not self.webview or not self._webview_ready or not self._webview_page_loaded or not self.analysis:
             return
         minutes, _days = TIMEFRAMES[self.tf.get()]
         if minutes < 60:
@@ -215,7 +231,7 @@ class CandleChartWindow:
         try:
             encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
             self.webview.eval_js(f"window.marketRadarUpdate && window.marketRadarUpdate({encoded});")
-        except (TypeError, ValueError, RuntimeError) as exc:
+        except Exception as exc:
             self.status.set(f"Gagal mengirim data ke chart: {type(exc).__name__}")
 
     def _schedule_auto_refresh(self) -> None:
