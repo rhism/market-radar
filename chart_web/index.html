@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Market Radar · INDODAX Chart</title>
+  <link rel="stylesheet" href="./chart.css">
+  <script src="https://cdn.jsdelivr.net/npm/klinecharts@10.1.2/dist/umd/klinecharts.min.js"></script>
+</head>
+<body>
+  <main id="app">
+    <header class="topbar">
+      <div class="identity"><strong id="symbol">— / IDR</strong><span id="signal">Waiting for INDODAX candles…</span></div>
+      <div class="meta" id="status">Connecting chart engine…</div>
+    </header>
+    <nav class="toolbar" aria-label="Chart tools">
+      <div class="group" id="drawing-tools">
+        <button data-overlay="segment" title="Trend line">Trend</button>
+        <button data-overlay="rayLine" title="Ray">Ray</button>
+        <button data-overlay="horizontalStraightLine" title="Horizontal line">H-Line</button>
+        <button data-overlay="verticalStraightLine" title="Vertical line">V-Line</button>
+        <button data-overlay="fibonacciLine" title="Fibonacci retracement">Fib</button>
+        <button data-overlay="priceChannelLine" title="Parallel channel">Channel</button>
+        <button data-overlay="brush" title="Freehand brush">Brush</button>
+      </div>
+      <div class="group">
+        <button id="undo">Undo</button><button id="redo">Redo</button>
+        <button id="clear">Clear drawings</button>
+        <button id="fit">Fit</button>
+      </div>
+      <div class="group toggles">
+        <label><input id="ema-toggle" type="checkbox" checked> EMA 9</label>
+        <label><input id="vwap-toggle" type="checkbox" checked> VWAP</label>
+      </div>
+    </nav>
+    <section class="detail" id="ohlcv">Waiting for candle data…</section>
+    <section id="chart" aria-label="Interactive INDODAX candlestick chart"></section>
+    <footer id="hint">Drag to pan · scroll to zoom · use the drawing tools to annotate the chart</footer>
+  </main>
+  <script src="./chart.js"></script>
+</body>
+</html>
