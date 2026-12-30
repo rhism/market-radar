@@ -74,11 +74,18 @@ class CandleChartWindow:
         self.canvas.bind("<Motion>", self._on_motion)
         self.canvas.bind("<Leave>", self._on_leave)
         self.detail = tk.StringVar(value="Arahkan kursor ke candle untuk melihat detail OHLCV.")
-        ctk.CTkLabel(self.window, textvariable=self.detail, text_color=TEXT,
-                     font=("Consolas", 10), anchor="w").pack(fill="x", padx=20, pady=(0, 5))
+        detail_panel = ctk.CTkFrame(
+            self.window, fg_color="#1b2a3d", corner_radius=8,
+            border_width=1, border_color="#344b66",
+        )
+        detail_panel.pack(fill="x", padx=16, pady=(0, 7))
+        ctk.CTkLabel(
+            detail_panel, textvariable=self.detail, text_color="#f0f5ff",
+            font=("Consolas", 12, "bold"), anchor="w",
+        ).pack(fill="x", padx=12, pady=10)
         ctk.CTkLabel(self.window,
-            text="Candle yang sudah ditutup saja · Harga dalam IDR · Volume sesuai data OHLC INDODAX",
-            text_color=MUTED, font=("Segoe UI", 9)).pack(anchor="w", padx=20, pady=(0, 12))
+            text="Candle tertutup  ·  Harga IDR  ·  Volume dari data OHLC INDODAX",
+            text_color="#b8c7da", font=("Segoe UI", 10)).pack(anchor="w", padx=20, pady=(0, 12))
 
     def _schedule_auto_refresh(self) -> None:
         """Poll INDODAX every 30 seconds while this chart window remains open."""
