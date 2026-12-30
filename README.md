@@ -1,5 +1,11 @@
 # Market Radar — Windows Desktop Dashboard
 
+## What's new in v1.15.0
+
+- **Native interactive Candles chart:** replaces the static Tkinter candle drawing with a larger, compactly-spaced chart inside the Market Radar window. No separate browser window or external chart-launch button.
+- **Chart interaction:** mouse-wheel zoom, drag-to-pan, fit, crosshair OHLCV, editable trendlines/rays, horizontal and vertical levels, Fibonacci retracement, selection handles, undo/redo, delete, and clear drawings.
+- **Existing market analysis preserved:** closed INDODAX candles, original EMA 9 and VWAP calculations, volume, timeframes, asset switching, and 30-second refresh remain the data source. EMA 9 and VWAP can be toggled visually.
+
 ## What's new in v1.14.0
 
 - **Compact Candles header:** removes the redundant `CANDLES · INDODAX OHLCV` label above the chart.
