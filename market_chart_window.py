@@ -104,6 +104,12 @@ class CandleChartWindow:
         ctk.CTkButton(tools, text="Redo", width=48, height=27, command=self._redo_drawing).pack(side="left", padx=2)
         ctk.CTkButton(tools, text="Delete", width=52, height=27, command=self._delete_selected).pack(side="left", padx=2)
         ctk.CTkButton(tools, text="Clear", width=48, height=27, command=self._clear_drawings).pack(side="left", padx=2)
+        self.show_ema9 = tk.BooleanVar(value=True)
+        self.show_vwap = tk.BooleanVar(value=True)
+        ctk.CTkCheckBox(tools, text="EMA 9", variable=self.show_ema9, width=64,
+                        command=self._draw, checkbox_width=14, checkbox_height=14).pack(side="left", padx=(8, 2))
+        ctk.CTkCheckBox(tools, text="VWAP", variable=self.show_vwap, width=64,
+                        command=self._draw, checkbox_width=14, checkbox_height=14).pack(side="left", padx=2)
         self._tool_status = tk.StringVar(value="Select · drag to pan · scroll to zoom")
         ctk.CTkLabel(tools, textvariable=self._tool_status, text_color=MUTED,
                      font=("Segoe UI", 9)).pack(side="right", padx=8)
@@ -531,7 +537,10 @@ class CandleChartWindow:
             if local_i % max(1, int(self._visible_count / 8)) == 0:
                 stamp = datetime.fromtimestamp(int(row["time"]), WIB).strftime("%d/%m %H:%M")
                 c.create_text(x, bottom + 4, text=stamp, fill=MUTED, anchor="n", font=("Segoe UI", 7))
-        for key, color in (("ema9", BLUE), ("vwap", YELLOW)):
+        for key, color, enabled in (("ema9", BLUE, self.show_ema9.get()),
+                                    ("vwap", YELLOW, self.show_vwap.get())):
+            if not enabled:
+                continue
             previous = None
             for local_i, row in enumerate(visible):
                 value = row.get(key)
@@ -576,7 +585,12 @@ class CandleChartWindow:
             x = left + (local + 0.5) * slot
             c.create_line(x, top, x, bottom, fill=TEXT, dash=(2, 3))
         last = visible[-1]
+        overlay_text = []
+        if self.show_ema9.get():
+            overlay_text.append(f"EMA 9 {self._price(last.get('ema9'))}")
+        if self.show_vwap.get():
+            overlay_text.append(f"VWAP {self._price(last.get('vwap'))}")
         c.create_text(right, top + 2, anchor="ne", fill=TEXT, font=("Segoe UI", 9, "bold"),
-                      text=f"EMA 9 {self._price(last.get('ema9'))}     VWAP {self._price(last.get('vwap'))}")
+                      text="     ".join(overlay_text))
         c.create_text(left + 2, top + 2, anchor="nw", fill=MUTED, font=("Segoe UI", 8),
                       text=f"{self.symbol}/IDR  ·  {self.tf.get()}  ·  {self._visible_count} bars")
