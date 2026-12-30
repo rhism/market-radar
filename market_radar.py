@@ -17,13 +17,15 @@ from tkinter import ttk, messagebox
 import customtkinter as ctk
 from market_categories import INDODAX_CATEGORY_OPTIONS, filter_assets_by_category
 import potential_coin_radar as pcr
+from market_chart_window import CandleChartWindow
+from market_candle_analysis import analyze_vwap_ema9
 from anomaly_radar import (
     MarketAnomalyEngine, SCAN_INTERVAL_SECONDS, filter_anomaly_rows, sort_anomaly_rows,
     filter_anomaly_history_rows, sort_anomaly_history_rows,
 )
 
 APP_NAME = "Market Radar"
-APP_VERSION = "1.13.3"
+APP_VERSION = "1.13.4"
 WIB = timezone(timedelta(hours=7), name="WIB")
 INDODAX_URL = "https://indodax.com/api/summaries"
 INDODAX_PAIRS_URL = "https://indodax.com/api/pairs"
@@ -2467,6 +2469,13 @@ class MarketRadarApp:
             border_color=COLORS["border"], font=("Segoe UI", 9),
         )
         self.density_button.pack(side="right", padx=(7, 0))
+        self.chart_button = ctk.CTkButton(
+            crypto_toolbar, text="Candlestick chart", command=self.open_selected_chart,
+            width=118, height=29, corner_radius=8, fg_color=COLORS["panel2"],
+            hover_color="#293b51", text_color=COLORS["text"], border_width=1,
+            border_color=COLORS["border"], font=("Segoe UI", 9),
+        )
+        self.chart_button.pack(side="right", padx=(7, 0))
 
         crypto_cols = ("asset", "price", "change", "volume_idr", "range", "asof", "setup", "action")
         self.crypto_tree = ttk.Treeview(crypto_panel, columns=crypto_cols, show="headings", height=9)
@@ -3541,6 +3550,21 @@ class MarketRadarApp:
         elif children:
             self.crypto_tree.selection_set(children[0])
         self._update_crypto_plan()
+
+    def open_selected_chart(self) -> None:
+        """Open the INDODAX candle chart for the selected crypto asset."""
+        selected = self.crypto_tree.selection()
+        symbol = selected[0] if selected else None
+        if not symbol or symbol not in self.crypto_data:
+            messagebox.showinfo(APP_NAME, "Pilih aset crypto terlebih dahulu.", parent=self.root)
+            return
+        row = self.crypto_data[symbol]
+        if not row.get("available"):
+            messagebox.showinfo(APP_NAME, f"Quote {symbol} belum tersedia.", parent=self.root)
+            return
+        CandleChartWindow(
+            self.root, symbol, row, fetch_indodax_ohlc, analyze_vwap_ema9,
+        )
 
     def _resize_crypto_plan_wrap(self, event: Any) -> None:
         """Keep the selected-asset details wrapping inside the resizable left pane."""
