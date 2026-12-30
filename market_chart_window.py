@@ -245,8 +245,9 @@ class CandleChartWindow:
 
     def _send_chart_snapshot(self) -> None:
         # eval_js is the Python → JavaScript data path; it does not depend on
-        # the optional JavaScript → Python RPC bridge being injected.
-        if not self.webview or not self._webview_page_loaded or not self.analysis:
+        # the optional JavaScript → Python RPC bridge being injected. The JS
+        # receiver is retried briefly in case the page is still initializing.
+        if not self.webview or not self.analysis:
             return
         minutes, _days = TIMEFRAMES[self.tf.get()]
         if minutes < 60:
@@ -266,7 +267,14 @@ class CandleChartWindow:
         }
         try:
             encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-            self.webview.eval_js(f"window.marketRadarUpdate && window.marketRadarUpdate({encoded});")
+            self.webview.eval_js(
+                "(() => { const payload = " + encoded + "; "
+                "let attempts = 0; const deliver = () => { "
+                "if (typeof window.marketRadarUpdate === 'function') { "
+                "window.marketRadarUpdate(payload); return; } "
+                "if (++attempts < 20) window.setTimeout(deliver, 250); "
+                "}; deliver(); })();"
+            )
         except Exception as exc:
             self.status.set(f"Gagal mengirim data ke chart: {type(exc).__name__}")
 
