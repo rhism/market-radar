@@ -1,19 +1,19 @@
 # KLineCharts frontend prototype
 
-This folder is the first isolated frontend stage for the Market Radar Candles migration.
+This folder contains the embedded chart UI used by the Market Radar desktop Candles panel.
 
-## Current state
+## Architecture
 
-- KLineCharts is pinned to **10.1.2** in `index.html`.
-- The chart is designed to occupy the full remaining Candles workspace height.
-- Drawing tools use KLineCharts overlays: trend segment, ray, horizontal/vertical levels, Fibonacci, parallel channel, and brush.
-- EMA 9 and VWAP are rendered from values supplied by Market Radar. This frontend does not recalculate either indicator.
-- The chart accepts closed-candle snapshots through `window.marketRadarUpdate(payload)`.
-- INDODAX fetching, closed-candle filtering, VWAP daily reset (00:00 WIB), EMA 9, and BUY/HOLD/EXIT rules remain owned by Python.
+- The desktop app remains Python + Tkinter / CustomTkinter.
+- On Windows, the Candles panel can host a true child WebView through `tkwry`; it does not launch a browser window or navigate to a public website.
+- `tkwry` serves these local files from the app directory. The WebView2 Runtime is the system rendering engine.
+- KLineCharts 10.1.2 renders the chart, drawing overlays, crosshair, zoom and pan.
+- Python remains the source of truth for INDODAX requests, closed-candle filtering, EMA 9, VWAP (daily WIB reset), and BUY/HOLD/EXIT analysis.
+- Python sends normalized OHLCV + precomputed indicator values to JavaScript. No trading logic is recalculated in the browser view.
 
 ## Bridge payload
 
-The Python host will eventually call `marketRadarUpdate` with this shape:
+Python calls `window.marketRadarUpdate(payload)` after the page is loaded:
 
 ```json
 {
@@ -36,12 +36,17 @@ The Python host will eventually call `marketRadarUpdate` with this shape:
 }
 ```
 
-`time` is Unix seconds from the existing Python analyzer. The frontend converts it to milliseconds because KLineCharts requires millisecond timestamps.
+`time` is Unix seconds from the existing Python analyzer. The frontend converts it to milliseconds as required by KLineCharts. The data loader is intentionally snapshot-based: INDODAX fetch and closed-candle decisions remain in Python.
 
-## Remaining integration work
+## Runtime and fallback
 
-This is not yet wired into the desktop application. The next stage must provide a genuine child WebView2 control inside the existing Tkinter Candles panel, resize/focus handling, and a safe Python-to-JavaScript bridge. It must not open a second browser window.
+- `requirements.txt` pins `tkwry==0.1.9` for true Tk child embedding on Windows.
+- Microsoft Edge WebView2 Runtime is required by that host. If the package/runtime is missing or WebView creation fails, Market Radar restores its existing native Tkinter chart instead of opening another window.
+- `tkwry` is currently classified as Alpha by its maintainer. Keep the native chart fallback until the real Windows app has passed resize, focus, tab visibility, shutdown, and long-session tests.
+- KLineCharts is loaded from its pinned 10.1.2 jsDelivr UMD distribution in this prototype. The local app CSP allows only that script CDN plus local assets. For a fully offline chart package, vendor the exact pinned UMD file and its license/notice into this folder before release.
 
-The previously investigated `tkwebview2` wrapper is archived and relies on pywebview internals, so it is not being added as a runtime dependency without further validation. The current frontend references the pinned UMD build through jsDelivr; before release it should be bundled locally so the chart works without a CDN request.
+## Current chart tools
 
-Do not remove the existing native chart fallback until the embedded host and data bridge pass Windows interaction tests.
+Trend segment, ray, horizontal / vertical levels, Fibonacci retracement, parallel channel, brush, undo/redo support from KLineCharts, clear drawings, fit-to-latest, EMA 9 and VWAP visibility.
+
+The native chart fallback remains available and is not removed.
