@@ -111,6 +111,7 @@
   });
 
   let pricePrecision = 0;
+  let volumePrecision = 2;
   function inferPricePrecision(bars) {
     const latest = bars[bars.length - 1];
     const price = Math.abs(Number(latest?.close));
@@ -132,12 +133,20 @@
     return 8;
   }
 
-  function formatPrice(value) {
+  function formatNumber(value, precision) {
     if (value == null || !Number.isFinite(Number(value))) return "—";
     return Number(value).toLocaleString("en-US", {
       minimumFractionDigits: 0,
-      maximumFractionDigits: pricePrecision
+      maximumFractionDigits: precision
     });
+  }
+
+  function formatPrice(value) {
+    return formatNumber(value, pricePrecision);
+  }
+
+  function formatVolume(value) {
+    return formatNumber(value, volumePrecision);
   }
 
   function renderOhlcv(bar) {
@@ -154,7 +163,7 @@
       stamp + " WIB   O " + formatPrice(bar.open) +
       "   H " + formatPrice(bar.high) + "   L " + formatPrice(bar.low) +
       "   C " + formatPrice(bar.close) + "   " + change.toFixed(2) + "%" +
-      "   V " + formatPrice(bar.volume) +
+      "   V " + formatVolume(bar.volume) +
       "   EMA 9 " + formatPrice(indicatorValues.EMA9.get(bar.timestamp)) +
       "   VWAP " + formatPrice(indicatorValues.VWAP.get(bar.timestamp));
   }
@@ -206,6 +215,7 @@
     }).filter(row => Object.values(row).every(Number.isFinite)).sort((a,b) => a.timestamp-b.timestamp);
     latestPayload.candles = bars;
     pricePrecision = inferPricePrecision(bars);
+    volumePrecision = inferVolumePrecision(bars);
     el("symbol").textContent = (payload.symbol || "—") + " / IDR";
     el("signal").textContent = payload.signal || "INDODAX closed candles";
     status.textContent = bars.length + " closed candles · " + (payload.timeframe || "—") + " · INDODAX";
@@ -217,7 +227,7 @@
     chart.setSymbol({
       ticker: payload.symbol || "INDODAX",
       pricePrecision,
-      volumePrecision: inferVolumePrecision(bars)
+      volumePrecision
     });
     chart.setPeriod(payload.period || { span: 1, type: "hour" });
     if (sameContext) chart.resetData();
