@@ -1,40 +1,55 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Market Radar · INDODAX Chart</title>
   <link rel="stylesheet" href="./chart.css">
-  <script src="https://cdn.jsdelivr.net/npm/klinecharts@10.1.2/dist/umd/klinecharts.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.4.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
   <main id="app">
     <header class="topbar">
-      <div class="identity"><strong id="symbol">— / IDR</strong><span id="signal">Waiting for INDODAX candles…</span></div>
-      <div class="meta" id="status">Connecting chart engine…</div>
+      <div class="identity"><strong id="symbol">— / IDR</strong><span id="signal">Menunggu candle INDODAX…</span></div>
+      <div class="meta" id="status">Memuat TradingView Lightweight Charts…</div>
     </header>
-    <nav class="toolbar" aria-label="Chart tools">
+    <nav class="toolbar" aria-label="Chart controls">
+      <div class="group timeframe-group">
+        <label for="timeframe">TF</label>
+        <select id="timeframe">
+          <option>1m</option><option>15m</option><option>30m</option><option selected>1H</option>
+          <option>4H</option><option>1D</option><option>3D</option><option>1W</option>
+        </select>
+        <button id="refresh" title="Refresh INDODAX candles">↻</button>
+        <button id="fit" title="Fit all candles">Fit</button>
+      </div>
       <div class="group" id="drawing-tools">
-        <button data-overlay="segment" title="Trend line">Trend</button>
-        <button data-overlay="rayLine" title="Ray">Ray</button>
-        <button data-overlay="horizontalStraightLine" title="Horizontal line">H-Line</button>
-        <button data-overlay="verticalStraightLine" title="Vertical line">V-Line</button>
-        <button data-overlay="fibonacciLine" title="Fibonacci retracement">Fib</button>
-        <button data-overlay="priceChannelLine" title="Parallel channel">Channel</button>
-        <button data-overlay="brush" title="Freehand brush">Brush</button>
+        <button data-tool="select" class="active" title="Select and pan">Select</button>
+        <button data-tool="trend" title="Trend line">Trend</button>
+        <button data-tool="ray" title="Ray">Ray</button>
+        <button data-tool="horizontal" title="Horizontal line">H-Line</button>
+        <button data-tool="vertical" title="Vertical line">V-Line</button>
+        <button data-tool="fib" title="Fibonacci retracement">Fib</button>
+        <button data-tool="channel" title="Parallel channel (three points)">Channel</button>
+        <button data-tool="brush" title="Freehand brush">Brush</button>
       </div>
       <div class="group">
-        <button id="clear">Clear drawings</button>
-        <button id="fit">Fit</button>
+        <button id="undo" title="Undo drawing">Undo</button>
+        <button id="redo" title="Redo drawing">Redo</button>
+        <button id="delete" title="Delete selected drawing">Delete</button>
+        <button id="clear" title="Clear all drawings">Clear</button>
       </div>
       <div class="group toggles">
         <label><input id="ema-toggle" type="checkbox" checked> EMA 9</label>
         <label><input id="vwap-toggle" type="checkbox" checked> VWAP</label>
       </div>
     </nav>
-    <section class="detail" id="ohlcv">Waiting for candle data…</section>
-    <section id="chart" aria-label="Interactive INDODAX candlestick chart"></section>
-    <footer id="hint">Drag to pan · scroll to zoom · use the drawing tools to annotate the chart</footer>
+    <section class="detail" id="ohlcv">Menunggu data OHLCV INDODAX…</section>
+    <section class="chart-shell">
+      <div id="chart" aria-label="TradingView INDODAX candlestick chart"></div>
+      <canvas id="draw-layer" aria-label="Drawing layer"></canvas>
+    </section>
+    <footer>Data candle dan indikator: INDODAX · Strategi dan kalkulasi tetap dijalankan Python · WIB</footer>
   </main>
   <script src="./chart.js"></script>
 </body>
