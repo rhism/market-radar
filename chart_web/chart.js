@@ -17,11 +17,13 @@
   K.registerIndicator({
     name: "MR_EMA9", shortName: "EMA 9", series: "price", precision: 12,
     figures: [{ key: "value", title: "EMA 9: ", type: "line" }],
+    styles: { lines: [{ color: "#77b6ff", size: 2, style: "solid" }] },
     calc: (bars) => bars.map((bar) => ({ value: indicatorValues.EMA9.get(bar.timestamp) ?? null }))
   });
   K.registerIndicator({
     name: "MR_VWAP", shortName: "VWAP", series: "price", precision: 12,
     figures: [{ key: "value", title: "VWAP: ", type: "line" }],
+    styles: { lines: [{ color: "#f1c66d", size: 2, style: "solid" }] },
     calc: (bars) => bars.map((bar) => ({ value: indicatorValues.VWAP.get(bar.timestamp) ?? null }))
   });
 
@@ -81,6 +83,9 @@
   }
   function applySnapshot(payload) {
     if (!payload || !Array.isArray(payload.candles)) return;
+    if (latestPayload && (latestPayload.symbol !== payload.symbol || latestPayload.timeframe !== payload.timeframe)) {
+      chart.removeOverlay();
+    }
     latestPayload = payload;
     indicatorValues.EMA9.clear();
     indicatorValues.VWAP.clear();
