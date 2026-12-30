@@ -364,9 +364,14 @@ class CandleChartWindow:
             self._snapshot_drawings()
             self._drag = {"mode": "handle", "drawing": drawing_index, "endpoint": endpoint}
         else:
+            hit = self._hit_test_drawing(event.x, event.y)
             for item in self._drawings:
                 item["selected"] = False
-            self._drag = {"mode": "pan", "x": event.x, "start": self._visible_start}
+            if hit is not None:
+                self._drawings[hit]["selected"] = True
+                self._drag = {"mode": "move", "drawing": hit, "last": point}
+            else:
+                self._drag = {"mode": "pan", "x": event.x, "start": self._visible_start}
             self._draw()
 
     def _on_drag(self, event: tk.Event) -> None:
@@ -378,22 +383,62 @@ class CandleChartWindow:
             self._visible_start = max(0, min(max(0, len(self._plot_rows) - self._visible_count),
                                              self._drag["start"] + delta))
             self._draw()
-        else:
+        elif self._drag["mode"] == "handle":
             point = self._point_to_data(event.x, event.y)
             if point:
                 drawing = self._drawings[self._drag["drawing"]]
                 drawing[self._drag["endpoint"]] = point
+                self._draw()
+        elif self._drag["mode"] == "move":
+            point = self._point_to_data(event.x, event.y)
+            if point:
+                drawing = self._drawings[self._drag["drawing"]]
+                previous = self._drag["last"]
+                di, dp = point[0] - previous[0], point[1] - previous[1]
+                for endpoint in ("a", "b"):
+                    value = drawing.get(endpoint)
+                    if value:
+                        drawing[endpoint] = (max(0, min(len(self._plot_rows)-1, value[0] + di)), value[1] + dp)
+                self._drag["last"] = point
                 self._draw()
 
     def _on_release(self, _event: tk.Event) -> None:
         self._drag = None
 
     def _on_right_click(self, event: tk.Event) -> None:
-        handle = self._nearest_handle(event.x, event.y, tolerance=18)
-        if handle:
+        hit = self._hit_test_drawing(event.x, event.y)
+        if hit is not None:
             self._snapshot_drawings()
-            self._drawings.pop(handle[0])
+            self._drawings.pop(hit)
             self._draw()
+
+    def _hit_test_drawing(self, x: float, y: float, tolerance: float = 9) -> int | None:
+        for i in range(len(self._drawings) - 1, -1, -1):
+            item = self._drawings[i]
+            a, b = item.get("a"), item.get("b")
+            if not a:
+                continue
+            ax, ay = self._data_to_point(a)
+            if item["type"] == "horizontal":
+                distance = abs(y - ay)
+            elif item["type"] == "vertical":
+                distance = abs(x - ax)
+            elif b:
+                bx, by = self._data_to_point(b)
+                if item["type"] == "fib":
+                    distances = [abs(y - (ay + (by-ay)*ratio))
+                                 for ratio in (0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0)]
+                    distance = min(distances)
+                else:
+                    dx, dy = bx-ax, by-ay
+                    length2 = dx*dx + dy*dy
+                    t = 0 if length2 == 0 else max(0, min(1, ((x-ax)*dx+(y-ay)*dy)/length2))
+                    distance = math.hypot(x-(ax+t*dx), y-(ay+t*dy))
+            else:
+                continue
+            if distance <= tolerance:
+                return i
+        return None
 
     def _nearest_handle(self, x: float, y: float, tolerance: float = 10) -> tuple[int, str] | None:
         best = None
