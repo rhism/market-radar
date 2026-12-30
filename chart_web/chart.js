@@ -81,6 +81,38 @@
     if (value == null || !Number.isFinite(Number(value))) return "—";
     return Number(value).toLocaleString("en-US", { maximumFractionDigits: 12 });
   }
+
+  function renderOhlcv(bar) {
+    if (!bar) {
+      el("ohlcv").textContent = "Move the crosshair over a candle to inspect OHLCV…";
+      return;
+    }
+    const stamp = new Intl.DateTimeFormat("id-ID", {
+      timeZone: "Asia/Jakarta", day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    }).format(new Date(bar.timestamp));
+    const change = bar.open ? ((bar.close / bar.open) - 1) * 100 : 0;
+    el("ohlcv").textContent =
+      stamp + " WIB   O " + formatPrice(bar.open) +
+      "   H " + formatPrice(bar.high) + "   L " + formatPrice(bar.low) +
+      "   C " + formatPrice(bar.close) + "   " + change.toFixed(2) + "%" +
+      "   V " + formatPrice(bar.volume) +
+      "   EMA 9 " + formatPrice(indicatorValues.EMA9.get(bar.timestamp)) +
+      "   VWAP " + formatPrice(indicatorValues.VWAP.get(bar.timestamp));
+  }
+
+  chart.subscribeAction("onCrosshairChange", crosshair => {
+    if (!crosshair || typeof crosshair.x !== "number" || !crosshair.paneId) return;
+    const converted = chart.convertFromPixel({ x: crosshair.x }, { paneId: "candle_pane" });
+    const bars = chart.getDataList();
+    const index = converted?.dataIndex;
+    renderOhlcv(Number.isInteger(index) ? bars[index] : null);
+  });
+  el("chart").addEventListener("mouseleave", () => {
+    const bars = chart.getDataList();
+    renderOhlcv(bars[bars.length - 1] || null);
+  });
+
   function applySnapshot(payload) {
     if (!payload || !Array.isArray(payload.candles)) return;
     if (latestPayload && (latestPayload.symbol !== payload.symbol || latestPayload.timeframe !== payload.timeframe)) {
@@ -103,13 +135,7 @@
     el("signal").textContent = payload.signal || "INDODAX closed candles";
     status.textContent = bars.length + " closed candles · " + (payload.timeframe || "—") + " · INDODAX";
     const last = bars[bars.length - 1];
-    el("ohlcv").textContent = last
-      ? "O " + formatPrice(last.open) + "   H " + formatPrice(last.high) +
-        "   L " + formatPrice(last.low) + "   C " + formatPrice(last.close) +
-        "   V " + formatPrice(last.volume) + "   EMA 9 " +
-        formatPrice(indicatorValues.EMA9.get(last.timestamp)) + "   VWAP " +
-        formatPrice(indicatorValues.VWAP.get(last.timestamp))
-      : "No valid closed candles.";
+    renderOhlcv(last || null);
     chart.setSymbol({ ticker: payload.symbol || "INDODAX", pricePrecision: 12, volumePrecision: 8 });
     chart.setPeriod(payload.period || { span: 1, type: "hour" });
     chart.resetData();
