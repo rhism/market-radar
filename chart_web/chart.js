@@ -202,7 +202,13 @@
   window.marketRadarChartReady = true;
   status.textContent = "KLineCharts ready · waiting for Market Radar data bridge";
   window.addEventListener("resize", () => chart.resize());
-  if (window.chrome?.webview) {
-    window.chrome.webview.postMessage({ type: "chart-ready" });
+  // tkwry exposes its JavaScript-to-Python bridge through window.tkwry.invoke.
+  // Notify Python only after the chart API and public update functions are ready.
+  if (window.tkwry?.invoke) {
+    window.tkwry.invoke("chart_ready", {}).catch(error => {
+      status.textContent = "Chart ready, but Python bridge handshake failed: " + String(error);
+    });
+  } else {
+    status.textContent = "KLineCharts ready · Python bridge unavailable";
   }
 })();
