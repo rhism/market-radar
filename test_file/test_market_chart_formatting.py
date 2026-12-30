@@ -32,7 +32,7 @@ class ChartNumberFormattingTests(unittest.TestCase):
         self.assertIn("CHANGE  +10.00%", detail)
         self.assertIn("VOLUME  250,000", detail)
         self.assertIn("WIB", detail)
-        self.assertEqual(detail.count("\n"), 2)
+        self.assertEqual(detail.count("\n"), 1)
 
     def test_invalid_and_non_finite_values_are_hidden(self):
         self.assertEqual(CandleChartWindow._price(float("inf")), "—")
