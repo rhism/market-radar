@@ -13,6 +13,7 @@
   const indicatorValues = { EMA9: new Map(), VWAP: new Map() };
   let chart = null;
   let latestPayload = null;
+  let pendingViewport = null;
   let visibleIndicators = { EMA9: true, VWAP: true };
   let selectedOverlayButton = null;
 
@@ -54,6 +55,15 @@
       // INDODAX fetch and closed-candle filtering remain owned by Python.
       // KLineCharts receives only the normalized, already-approved snapshot.
       callback(type === "init" ? bars : [], { forward: false, backward: false });
+      if (type === "init" && pendingViewport) {
+        const viewport = pendingViewport;
+        pendingViewport = null;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          chart.setBarSpace(viewport.barSpace);
+          if (viewport.followLatest) chart.scrollToRealTime();
+          else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
+        }));
+      }
     }
   });
   chart.createIndicator("VOL");
@@ -123,8 +133,22 @@
 
   function applySnapshot(payload) {
     if (!payload || !Array.isArray(payload.candles)) return;
-    if (latestPayload && (latestPayload.symbol !== payload.symbol || latestPayload.timeframe !== payload.timeframe)) {
-      chart.removeOverlay();
+    const sameContext = latestPayload &&
+      latestPayload.symbol === payload.symbol &&
+      latestPayload.timeframe === payload.timeframe;
+    if (sameContext) {
+      const oldBars = chart.getDataList();
+      const range = chart.getVisibleRange();
+      const lastVisibleIndex = Math.max(0, Math.min(oldBars.length - 1, Math.ceil(range.realTo) - 1));
+      const anchorBar = oldBars[lastVisibleIndex];
+      pendingViewport = oldBars.length ? {
+        timestamp: anchorBar?.timestamp ?? null,
+        barSpace: chart.getBarSpace(),
+        followLatest: range.realTo >= oldBars.length - 1
+      } : null;
+    } else {
+      pendingViewport = null;
+      if (latestPayload) chart.removeOverlay();
     }
     latestPayload = payload;
     indicatorValues.EMA9.clear();
