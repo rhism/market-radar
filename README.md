@@ -1,6 +1,6 @@
 # Market Radar — Windows Desktop Dashboard
 
-**Market Radar v1.13.7** is a Windows desktop dashboard for INDODAX IDR crypto markets and selected global-market instruments. It combines live public-market monitoring, closed-candle technical analysis, anomaly detection, source-grounded project research, and optional on-demand AI analysis.
+**Market Radar v1.13.8** is a Windows desktop dashboard for INDODAX IDR crypto markets and selected global-market instruments. It combines live public-market monitoring, closed-candle technical analysis, anomaly detection, source-grounded project research, and optional on-demand AI analysis.
 
 The application is read-only: it does not log in to exchange accounts, access wallets, place orders, or execute trades.
 
