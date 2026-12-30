@@ -247,7 +247,7 @@ class CandleChartWindow:
             pass
 
     def _hide_native_controls(self) -> None:
-        """Keep only the KLineCharts controls visible while WebView2 is active."""
+        """Keep only the embedded TradingView chart controls visible while WebView2 is active."""
         for widget in (
             self.native_header, self.native_bar, self.tools,
             self.detail_panel, self.canvas,
