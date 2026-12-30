@@ -32,6 +32,7 @@ class CandleChartWindow:
             self.window.configure(fg_color=BG)
             self.window.transient(parent)
         self.busy, self.analysis = False, None
+        self._request_generation = 0
         self._plot_rows: list[dict[str, Any]] = []
         self._plot_geometry: tuple[float, float, float, float, float, float] | None = None
         self._hover_index: int | None = None
@@ -136,29 +137,35 @@ class CandleChartWindow:
         self.title_label.configure(text=f"{symbol} / IDR")
         self.signal.set("Memuat aset…")
         self.detail.set("Arahkan kursor ke candle untuk melihat detail OHLCV.")
+        # Invalidate any in-flight request for the previously selected asset.
+        self._request_generation += 1
+        self.busy = False
         self.load()
 
     def load(self) -> None:
         if self.busy or not self.window.winfo_exists():
             return
         self.busy = True
+        self._request_generation += 1
+        generation = self._request_generation
+        symbol, row = self.symbol, dict(self.row)
         self.refresh.configure(state="disabled", text="Loading…")
         self.status.set("Mengambil OHLC INDODAX…")
         minutes, days = TIMEFRAMES[self.tf.get()]
         def worker() -> None:
             try:
-                candles = self.fetcher(self.row, timeframe_minutes=minutes, lookback_days=days)
+                candles = self.fetcher(row, timeframe_minutes=minutes, lookback_days=days)
                 result, error = self.analyzer(candles, timeframe_minutes=minutes), None
             except Exception as exc:
                 result, error = None, f"{type(exc).__name__}: {str(exc)[:160]}"
             try:
-                self.window.after(0, lambda: self._apply(result, error))
+                self.window.after(0, lambda: self._apply(result, error, generation))
             except tk.TclError:
                 pass
         threading.Thread(target=worker, daemon=True).start()
 
-    def _apply(self, result: dict[str, Any] | None, error: str | None) -> None:
-        if not self.window.winfo_exists():
+    def _apply(self, result: dict[str, Any] | None, error: str | None, generation: int) -> None:
+        if not self.window.winfo_exists() or generation != self._request_generation:
             return
         self.busy = False
         self.refresh.configure(state="normal", text="↻ Refresh")
