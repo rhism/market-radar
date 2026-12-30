@@ -1,6 +1,6 @@
 import unittest
 
-from market_chart_window import CandleChartWindow
+from market_chart_window import CandleChartWindow, TIMEFRAMES
 
 
 class NativeChartInteractionTests(unittest.TestCase):
@@ -45,9 +45,7 @@ class NativeChartInteractionTests(unittest.TestCase):
         self.assertEqual(detail.count("\n"), 1)
 
     def test_timeframes_remain_available(self):
-        self.assertEqual(set(CandleChartWindow.__module__ and
-                             ("1m", "15m", "30m", "1H", "4H", "1D", "3D", "1W")),
-                         {"1m", "15m", "30m", "1H", "4H", "1D", "3D", "1W"})
+        self.assertEqual(set(TIMEFRAMES), {"1m", "15m", "30m", "1H", "4H", "1D", "3D", "1W"})
 
 
 if __name__ == "__main__":
