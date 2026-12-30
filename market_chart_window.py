@@ -262,12 +262,17 @@ class CandleChartWindow:
         stamp = datetime.fromtimestamp(int(row["time"]), WIB).strftime("%d-%m-%Y %H:%M WIB")
         open_price, close_price = float(row["open"]), float(row["close"])
         change = (close_price / open_price - 1) * 100 if open_price else 0.0
-        return (f"{stamp}   O {CandleChartWindow._price(open_price)}   "
-                f"H {CandleChartWindow._price(row['high'])}   L {CandleChartWindow._price(row['low'])}   "
-                f"C {CandleChartWindow._price(close_price)}   {change:+.2f}%   "
-                f"VOL {CandleChartWindow._price(row.get('volume', 0))}   "
-                f"EMA9 {CandleChartWindow._price(row.get('ema9'))}   "
-                f"VWAP {CandleChartWindow._price(row.get('vwap'))}")
+        return (
+            f"{stamp}\\n"
+            f"OPEN  {CandleChartWindow._price(open_price)}    "
+            f"HIGH  {CandleChartWindow._price(row['high'])}    "
+            f"LOW  {CandleChartWindow._price(row['low'])}    "
+            f"CLOSE  {CandleChartWindow._price(close_price)}    "
+            f"CHANGE  {change:+.2f}%    "
+            f"VOLUME  {CandleChartWindow._price(row.get('volume', 0))}    "
+            f"EMA 9  {CandleChartWindow._price(row.get('ema9'))}    "
+            f"VWAP  {CandleChartWindow._price(row.get('vwap'))}"
+        )
 
     def _set_tool(self, tool: str) -> None:
         self._tool = tool
