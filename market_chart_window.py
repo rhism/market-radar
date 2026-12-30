@@ -76,7 +76,7 @@ class CandleChartWindow:
         self.tf = tk.StringVar(value="1H")
         ctk.CTkLabel(bar, text="TF", text_color=MUTED).pack(side="left", padx=(8, 3), pady=4)
         ctk.CTkOptionMenu(bar, variable=self.tf, values=list(TIMEFRAMES),
-                          command=lambda _v: self.load(), width=74, height=27).pack(side="left", padx=3, pady=3)
+                          command=self._on_timeframe_change, width=74, height=27).pack(side="left", padx=3, pady=3)
         self.refresh = ctk.CTkButton(bar, text="↻", command=self.load, width=34, height=27)
         self.refresh.pack(side="left", padx=3, pady=3)
         ctk.CTkLabel(bar, text="● LIVE · 30s", text_color=GREEN,
@@ -176,6 +176,17 @@ class CandleChartWindow:
         self._visible_start = 0
         self._request_generation += 1
         self.busy = False
+        self.load()
+
+    def _on_timeframe_change(self, _value: str) -> None:
+        # Drawing anchors are tied to candle indices; clear them when candle spacing changes.
+        self._drawings.clear()
+        self._undo.clear()
+        self._redo.clear()
+        self._pending_point = None
+        self._visible_start = 0
+        self._visible_count = 100
+        self._price_min = self._price_max = None
         self.load()
 
     def load(self) -> None:
