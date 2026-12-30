@@ -67,6 +67,7 @@ class CandleChartWindow:
     def _build(self) -> None:
         # Compact native shell; WebView2 is an optional child widget, never a browser window.
         header = ctk.CTkFrame(self.window, fg_color="transparent")
+        self.native_header = header
         header.pack(fill="x", padx=8, pady=(5, 3))
         self.title_label = ctk.CTkLabel(header, text=f"{self.symbol} / IDR",
                                         font=("Segoe UI", 18, "bold"), text_color=TEXT)
@@ -76,6 +77,7 @@ class CandleChartWindow:
                      font=("Segoe UI", 10, "bold")).pack(side="left", padx=12)
 
         bar = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=6)
+        self.native_bar = bar
         bar.pack(fill="x", padx=8, pady=(0, 3))
         self.tf = tk.StringVar(value="1H")
         ctk.CTkLabel(bar, text="TF", text_color=MUTED).pack(side="left", padx=(8, 3), pady=4)
@@ -192,6 +194,10 @@ class CandleChartWindow:
                         except tk.TclError:
                             self._send_chart_snapshot()
                         return {"ok": True}
+                    # KLineCharts owns its own header and drawing toolbar; hide the
+                    # duplicate native Tk controls while the embedded chart is active.
+                    self.native_header.pack_forget()
+                    self.native_bar.pack_forget()
                     self.canvas.pack_forget()
                     self.tools.pack_forget()
                     self.detail_panel.pack_forget()
@@ -227,6 +233,8 @@ class CandleChartWindow:
                 pass
             self.webview = None
         try:
+            self.native_header.pack(fill="x", padx=8, pady=(5, 3))
+            self.native_bar.pack(fill="x", padx=8, pady=(0, 3))
             self.tools.pack(fill="x", padx=8, pady=(0, 4), before=self.chart_panel)
             self.detail_panel.pack(fill="x", padx=8, pady=(0, 4), before=self.chart_panel)
             self.canvas.pack(fill="both", expand=True, padx=2, pady=2)
@@ -236,7 +244,9 @@ class CandleChartWindow:
             pass
 
     def _send_chart_snapshot(self) -> None:
-        if not self.webview or not self._webview_ready or not self._webview_page_loaded or not self.analysis:
+        # eval_js is the Python → JavaScript data path; it does not depend on
+        # the optional JavaScript → Python RPC bridge being injected.
+        if not self.webview or not self._webview_page_loaded or not self.analysis:
             return
         minutes, _days = TIMEFRAMES[self.tf.get()]
         if minutes < 60:
