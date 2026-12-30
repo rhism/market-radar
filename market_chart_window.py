@@ -176,6 +176,7 @@ class CandleChartWindow:
                         background_color=(15, 23, 36, 255),
                     )
                     self.webview.pack(fill="both", expand=True)
+                    self.chart_panel.bind("<Configure>", self._on_chart_panel_configure, add="+")
                     self.webview.bind("<<WebViewReady>>", self._on_webview_ready)
                     self.webview.when_failed(self._on_webview_failed)
 
@@ -204,6 +205,26 @@ class CandleChartWindow:
                 self._webview_error = f"{type(exc).__name__}: {str(exc)[:120]}"
                 self.status.set("WebView2 tidak tersedia · memakai chart native")
 
+    def _on_chart_panel_configure(self, _event=None) -> None:
+        # tkwry normally tracks Configure automatically. Because the native
+        # controls are packed away after WebView creation, explicitly resync
+        # the child HWND after Tk has completed the new layout.
+        try:
+            self.window.after_idle(self._sync_webview_bounds)
+        except tk.TclError:
+            pass
+
+    def _sync_webview_bounds(self) -> None:
+        webview = self.webview
+        if webview is None:
+            return
+        try:
+            sync = getattr(webview, "sync_bounds", None)
+            if callable(sync):
+                sync()
+        except Exception:
+            pass
+
     def _hide_native_controls(self) -> None:
         """Keep only the KLineCharts controls visible while WebView2 is active."""
         for widget in (
@@ -218,6 +239,11 @@ class CandleChartWindow:
     def _on_webview_ready(self, _event=None) -> None:
         self._webview_ready = True
         self._hide_native_controls()
+        self._sync_webview_bounds()
+        try:
+            self.webview.focus()
+        except Exception:
+            pass
         self.status.set("KLineCharts · INDODAX")
         self._send_chart_snapshot()
 
@@ -227,6 +253,7 @@ class CandleChartWindow:
             if event == PageLoadEvent.Finished:
                 self._webview_page_loaded = True
                 self._hide_native_controls()
+                self._sync_webview_bounds()
                 self._send_chart_snapshot()
         except Exception:
             pass
