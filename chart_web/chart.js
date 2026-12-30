@@ -25,13 +25,13 @@
   let selectedOverlayButton = null;
 
   K.registerIndicator({
-    name: "MR_EMA9", shortName: "EMA 9", series: "price", precision: 12,
+    name: "MR_EMA9", shortName: "EMA 9", series: "price",
     figures: [{ key: "value", title: "EMA 9: ", type: "line" }],
     styles: { lines: [{ color: "#77b6ff", size: 2, style: "solid" }] },
     calc: (bars) => bars.map((bar) => ({ value: indicatorValues.EMA9.get(bar.timestamp) ?? null }))
   });
   K.registerIndicator({
-    name: "MR_VWAP", shortName: "VWAP", series: "price", precision: 12,
+    name: "MR_VWAP", shortName: "VWAP", series: "price",
     figures: [{ key: "value", title: "VWAP: ", type: "line" }],
     styles: { lines: [{ color: "#f1c66d", size: 2, style: "solid" }] },
     calc: (bars) => bars.map((bar) => ({ value: indicatorValues.VWAP.get(bar.timestamp) ?? null }))
@@ -56,23 +56,6 @@
     }
   });
 
-  chart.setDataLoader({
-    getBars: ({ type, callback }) => {
-      const bars = latestPayload?.candles || [];
-      // INDODAX fetch and closed-candle filtering remain owned by Python.
-      // KLineCharts receives only the normalized, already-approved snapshot.
-      callback(type === "init" ? bars : [], { forward: false, backward: false });
-      if (type === "init" && pendingViewport) {
-        const viewport = pendingViewport;
-        pendingViewport = null;
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          chart.setBarSpace(viewport.barSpace);
-          if (viewport.followLatest) chart.scrollToRealTime();
-          else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
-        }));
-      }
-    }
-  });
   chart.createIndicator("VOL");
   chart.createIndicator({ name: "MR_EMA9", paneId: "candle_pane" }, true);
   chart.createIndicator({ name: "MR_VWAP", paneId: "candle_pane" }, true);
@@ -102,9 +85,27 @@
     chart.scrollToRealTime();
   });
 
+  let pricePrecision = 0;
+  function inferPricePrecision(bars) {
+    const latest = bars[bars.length - 1];
+    const price = Math.abs(Number(latest?.close));
+    if (!Number.isFinite(price) || price === 0) return 2;
+    // INDODAX IDR pairs are generally quoted in whole rupiah at high prices.
+    // Keep useful fractional precision for low-priced assets without forcing
+    // every BTC/IDR label to display twelve trailing decimal places.
+    if (price >= 1000) return 0;
+    if (price >= 1) return 2;
+    if (price >= 0.01) return 4;
+    if (price >= 0.0001) return 6;
+    return 8;
+  }
+
   function formatPrice(value) {
     if (value == null || !Number.isFinite(Number(value))) return "—";
-    return Number(value).toLocaleString("en-US", { maximumFractionDigits: 12 });
+    return Number(value).toLocaleString("en-US", {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: pricePrecision
+    });
   }
 
   function renderOhlcv(bar) {
@@ -172,14 +173,44 @@
       };
     }).filter(row => Object.values(row).every(Number.isFinite)).sort((a,b) => a.timestamp-b.timestamp);
     latestPayload.candles = bars;
+    pricePrecision = inferPricePrecision(bars);
     el("symbol").textContent = (payload.symbol || "—") + " / IDR";
     el("signal").textContent = payload.signal || "INDODAX closed candles";
     status.textContent = bars.length + " closed candles · " + (payload.timeframe || "—") + " · INDODAX";
     const last = bars[bars.length - 1];
     renderOhlcv(last || null);
-    chart.setSymbol({ ticker: payload.symbol || "INDODAX", pricePrecision: 12, volumePrecision: 8 });
+
+    // KLineCharts 10 starts its initial data request only after symbol, period,
+    // and loader are all configured. Register them in that documented order.
+    chart.setSymbol({
+      ticker: payload.symbol || "INDODAX",
+      pricePrecision,
+      volumePrecision: 8
+    });
     chart.setPeriod(payload.period || { span: 1, type: "hour" });
-    chart.resetData();
+    chart.setDataLoader({
+      getBars: ({ type, callback }) => {
+        const data = type === "init" ? (latestPayload?.candles || []) : [];
+        callback(data, { forward: false, backward: false });
+        if (type === "init") {
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const rendered = chart.getDataList().length;
+            status.textContent = rendered === data.length
+              ? rendered + " candles rendered · " + (latestPayload?.timeframe || "—") + " · INDODAX"
+              : "Data mismatch · received " + data.length + " / rendered " + rendered;
+            if (pendingViewport) {
+              const viewport = pendingViewport;
+              pendingViewport = null;
+              chart.setBarSpace(viewport.barSpace);
+              if (viewport.followLatest) chart.scrollToRealTime();
+              else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
+            } else {
+              chart.scrollToRealTime();
+            }
+          }));
+        }
+      }
+    });
     setIndicatorVisibility("EMA9", visibleIndicators.EMA9);
     setIndicatorVisibility("VWAP", visibleIndicators.VWAP);
   }
