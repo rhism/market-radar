@@ -25,7 +25,7 @@ from anomaly_radar import (
 )
 
 APP_NAME = "Market Radar"
-APP_VERSION = "1.13.5"
+APP_VERSION = "1.13.6"
 WIB = timezone(timedelta(hours=7), name="WIB")
 INDODAX_URL = "https://indodax.com/api/summaries"
 INDODAX_PAIRS_URL = "https://indodax.com/api/pairs"
@@ -2711,14 +2711,9 @@ class MarketRadarApp:
             text_color=COLORS["muted"], font=("Segoe UI", 9), anchor="w",
         ).pack(fill="x", padx=16, pady=(0, 6))
         ctk.CTkLabel(
-            self.candles_page, text="CANDLE ANALYSIS",
-            text_color=COLORS["text"], font=("Segoe UI", 17, "bold"), anchor="w",
-        ).pack(fill="x", padx=16, pady=(12, 2))
-        ctk.CTkLabel(
-            self.candles_page,
-            text="Pilih aset dari Market Radar untuk melihat chart dan data candle INDODAX.",
-            text_color=COLORS["muted"], font=("Segoe UI", 10), anchor="w",
-        ).pack(fill="x", padx=16, pady=(0, 8))
+            self.candles_page, text="CANDLES  ·  INDODAX OHLCV",
+            text_color=COLORS["muted"], font=("Segoe UI", 10, "bold"), anchor="w",
+        ).pack(fill="x", padx=16, pady=(4, 3))
         self.candles_placeholder = ctk.CTkLabel(
             self.candles_page, text="Belum ada aset dipilih.",
             text_color=COLORS["muted"], font=("Segoe UI", 13),

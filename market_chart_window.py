@@ -74,24 +74,26 @@ class CandleChartWindow:
             item.pack(side="left", padx=(0, 18))
             tk.Canvas(item, width=16, height=8, bg=color, highlightthickness=0).pack(side="left", padx=(0, 5))
             ctk.CTkLabel(item, text=label, text_color=TEXT, font=("Segoe UI", 9)).pack(side="left")
+        # Keep OHLCV details above the expanding chart so they remain visible
+        # even when the Candles page is displayed in a short application window.
+        self.detail = tk.StringVar(value="Menunggu data OHLCV INDODAX…")
+        detail_panel = ctk.CTkFrame(
+            self.window, fg_color="#1b2a3d", corner_radius=8,
+            border_width=1, border_color="#344b66",
+        )
+        detail_panel.pack(fill="x", padx=16, pady=(0, 6))
+        ctk.CTkLabel(
+            detail_panel, textvariable=self.detail, text_color="#f0f5ff",
+            font=("Consolas", 10, "bold"), anchor="w",
+        ).pack(fill="x", padx=10, pady=7)
         panel = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=12,
                              border_width=1, border_color=BORDER)
-        panel.pack(fill="both", expand=True, padx=16, pady=(0, 8))
+        panel.pack(fill="both", expand=True, padx=16, pady=(0, 6))
         self.canvas = tk.Canvas(panel, background=PANEL, highlightthickness=0, cursor="crosshair")
         self.canvas.pack(fill="both", expand=True, padx=8, pady=8)
         self.canvas.bind("<Configure>", lambda _e: self._draw())
         self.canvas.bind("<Motion>", self._on_motion)
         self.canvas.bind("<Leave>", self._on_leave)
-        self.detail = tk.StringVar(value="Arahkan kursor ke candle untuk melihat detail OHLCV.")
-        detail_panel = ctk.CTkFrame(
-            self.window, fg_color="#1b2a3d", corner_radius=8,
-            border_width=1, border_color="#344b66",
-        )
-        detail_panel.pack(fill="x", padx=16, pady=(0, 7))
-        ctk.CTkLabel(
-            detail_panel, textvariable=self.detail, text_color="#f0f5ff",
-            font=("Consolas", 12, "bold"), anchor="w",
-        ).pack(fill="x", padx=12, pady=10)
         ctk.CTkLabel(self.window,
             text="Candle tertutup  ·  Harga IDR  ·  Volume dari data OHLC INDODAX",
             text_color="#b8c7da", font=("Segoe UI", 10)).pack(anchor="w", padx=20, pady=(0, 12))
@@ -177,10 +179,12 @@ class CandleChartWindow:
         elif self.analysis:
             self.status.set(f"{self.analysis.get('candles_count', 0)} candle tertutup · {self.tf.get()}")
             self.signal.set(f"{self.analysis.get('signal', 'WAIT')} · {self.analysis.get('signal_reason', '')}")
-            self.detail.set("Arahkan kursor ke candle untuk melihat detail OHLCV.")
+            self.detail.set(self._detail_text(self.analysis.get("candles", [])[-1])
+                            if self.analysis.get("candles") else "Data OHLCV belum tersedia.")
         else:
             self.status.set("Belum ada candle tertutup yang valid.")
             self.signal.set("NO DATA")
+            self.detail.set("Data OHLCV belum tersedia.")
         self._draw()
 
     @staticmethod
@@ -210,6 +214,21 @@ class CandleChartWindow:
         except (TypeError, ValueError, OverflowError):
             return "—"
 
+    @staticmethod
+    def _detail_text(row: dict[str, Any]) -> str:
+        """Format the selected candle's timestamp and OHLCV values for the detail strip."""
+        stamp = datetime.fromtimestamp(int(row["time"]), WIB).strftime("%d-%m-%Y %H:%M WIB")
+        open_price = float(row["open"])
+        close_price = float(row["close"])
+        change = (close_price / open_price - 1) * 100 if open_price else 0.0
+        return (
+            f"{stamp}   O {CandleChartWindow._price(open_price)}   "
+            f"H {CandleChartWindow._price(row['high'])}   "
+            f"L {CandleChartWindow._price(row['low'])}   "
+            f"C {CandleChartWindow._price(close_price)}   "
+            f"Δ {change:+.2f}%   Vol {CandleChartWindow._price(row.get('volume', 0))}"
+        )
+
     def _on_motion(self, event: tk.Event) -> None:
         if not self._plot_rows or not self._plot_geometry:
             return
@@ -220,18 +239,15 @@ class CandleChartWindow:
         index = max(0, min(len(self._plot_rows) - 1, int((event.x - left) / slot)))
         self._hover_index = index
         row = self._plot_rows[index]
-        stamp = datetime.fromtimestamp(int(row["time"]), WIB).strftime("%d-%m-%Y %H:%M WIB")
-        change = (float(row["close"]) / float(row["open"]) - 1) * 100 if row["open"] else 0
-        self.detail.set(
-            f"{stamp}   O {self._price(row['open'])}   H {self._price(row['high'])}   "
-            f"L {self._price(row['low'])}   C {self._price(row['close'])}   "
-            f"Δ {change:+.2f}%   Vol {self._price(row.get('volume', 0))}"
-        )
+        self.detail.set(self._detail_text(row))
         self._draw()
 
     def _on_leave(self, _event: tk.Event) -> None:
         self._hover_index = None
-        self.detail.set("Arahkan kursor ke candle untuk melihat detail OHLCV.")
+        if self._plot_rows:
+            self.detail.set(self._detail_text(self._plot_rows[-1]))
+        else:
+            self.detail.set("Menunggu data OHLCV INDODAX…")
         self._draw()
 
     def _draw(self) -> None:
