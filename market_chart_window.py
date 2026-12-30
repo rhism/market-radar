@@ -1,7 +1,9 @@
 """Native, interactive INDODAX candle chart for the Market Radar desktop UI."""
 from __future__ import annotations
 
+import json
 import math
+import sys
 import threading
 import tkinter as tk
 from datetime import datetime, timezone, timedelta
@@ -62,7 +64,7 @@ class CandleChartWindow:
         self._schedule_auto_refresh()
 
     def _build(self) -> None:
-        # Compact header and controls; almost all remaining vertical space belongs to the chart.
+        # Compact native shell; WebView2 is an optional child widget, never a browser window.
         header = ctk.CTkFrame(self.window, fg_color="transparent")
         header.pack(fill="x", padx=8, pady=(5, 3))
         self.title_label = ctk.CTkLabel(header, text=f"{self.symbol} / IDR",
@@ -86,44 +88,44 @@ class CandleChartWindow:
         ctk.CTkLabel(bar, textvariable=self.status, text_color=MUTED,
                      font=("Segoe UI", 9)).pack(side="right", padx=8)
 
-        tools = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=6)
-        tools.pack(fill="x", padx=8, pady=(0, 4))
+        self.tools = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=6)
+        self.tools.pack(fill="x", padx=8, pady=(0, 4))
         self._tool_buttons: dict[str, ctk.CTkButton] = {}
         for key, label in (("select", "↖ Select"), ("trend", "╱ Trendline"),
                            ("ray", "↗ Ray"), ("horizontal", "― H-Line"),
                            ("vertical", "│ V-Line"), ("fib", "Fib")):
-            button = ctk.CTkButton(tools, text=label, width=83 if key != "horizontal" else 78,
+            button = ctk.CTkButton(self.tools, text=label, width=83 if key != "horizontal" else 78,
                                    height=27, fg_color="#244d76" if key == "select" else "#202d40",
                                    hover_color="#31577c", command=lambda name=key: self._set_tool(name))
             button.pack(side="left", padx=(4, 0), pady=3)
             self._tool_buttons[key] = button
-        ctk.CTkFrame(tools, width=1, height=20, fg_color=BORDER).pack(side="left", padx=6)
-        ctk.CTkButton(tools, text="＋", width=30, height=27, command=lambda: self._zoom(0.8)).pack(side="left", padx=2)
-        ctk.CTkButton(tools, text="－", width=30, height=27, command=lambda: self._zoom(1.25)).pack(side="left", padx=2)
-        ctk.CTkButton(tools, text="Fit", width=40, height=27, command=self._fit).pack(side="left", padx=2)
-        ctk.CTkButton(tools, text="Undo", width=48, height=27, command=self._undo_drawing).pack(side="left", padx=(7, 2))
-        ctk.CTkButton(tools, text="Redo", width=48, height=27, command=self._redo_drawing).pack(side="left", padx=2)
-        ctk.CTkButton(tools, text="Delete", width=52, height=27, command=self._delete_selected).pack(side="left", padx=2)
-        ctk.CTkButton(tools, text="Clear", width=48, height=27, command=self._clear_drawings).pack(side="left", padx=2)
+        ctk.CTkFrame(self.tools, width=1, height=20, fg_color=BORDER).pack(side="left", padx=6)
+        ctk.CTkButton(self.tools, text="＋", width=30, height=27, command=lambda: self._zoom(0.8)).pack(side="left", padx=2)
+        ctk.CTkButton(self.tools, text="－", width=30, height=27, command=lambda: self._zoom(1.25)).pack(side="left", padx=2)
+        ctk.CTkButton(self.tools, text="Fit", width=40, height=27, command=self._fit).pack(side="left", padx=2)
+        ctk.CTkButton(self.tools, text="Undo", width=48, height=27, command=self._undo_drawing).pack(side="left", padx=(7, 2))
+        ctk.CTkButton(self.tools, text="Redo", width=48, height=27, command=self._redo_drawing).pack(side="left", padx=2)
+        ctk.CTkButton(self.tools, text="Delete", width=52, height=27, command=self._delete_selected).pack(side="left", padx=2)
+        ctk.CTkButton(self.tools, text="Clear", width=48, height=27, command=self._clear_drawings).pack(side="left", padx=2)
         self.show_ema9 = tk.BooleanVar(value=True)
         self.show_vwap = tk.BooleanVar(value=True)
-        ctk.CTkCheckBox(tools, text="EMA 9", variable=self.show_ema9, width=64,
+        ctk.CTkCheckBox(self.tools, text="EMA 9", variable=self.show_ema9, width=64,
                         command=self._draw, checkbox_width=14, checkbox_height=14).pack(side="left", padx=(8, 2))
-        ctk.CTkCheckBox(tools, text="VWAP", variable=self.show_vwap, width=64,
+        ctk.CTkCheckBox(self.tools, text="VWAP", variable=self.show_vwap, width=64,
                         command=self._draw, checkbox_width=14, checkbox_height=14).pack(side="left", padx=2)
         self._tool_status = tk.StringVar(value="Select · drag to pan · scroll to zoom")
-        ctk.CTkLabel(tools, textvariable=self._tool_status, text_color=MUTED,
+        ctk.CTkLabel(self.tools, textvariable=self._tool_status, text_color=MUTED,
                      font=("Segoe UI", 9)).pack(side="right", padx=8)
 
         self.detail = tk.StringVar(value="Menunggu data OHLCV INDODAX…")
-        detail_panel = ctk.CTkFrame(self.window, fg_color="#1b2d42", corner_radius=5)
-        detail_panel.pack(fill="x", padx=8, pady=(0, 4))
-        ctk.CTkLabel(detail_panel, textvariable=self.detail, text_color="#ffffff",
+        self.detail_panel = ctk.CTkFrame(self.window, fg_color="#1b2d42", corner_radius=5)
+        self.detail_panel.pack(fill="x", padx=8, pady=(0, 4))
+        ctk.CTkLabel(self.detail_panel, textvariable=self.detail, text_color="#ffffff",
                      font=("Consolas", 10, "bold"), anchor="w").pack(fill="x", padx=9, pady=5)
 
-        panel = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=5)
-        panel.pack(fill="both", expand=True, padx=8, pady=(0, 4))
-        self.canvas = tk.Canvas(panel, background=PANEL, highlightthickness=0, cursor="crosshair")
+        self.chart_panel = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=5)
+        self.chart_panel.pack(fill="both", expand=True, padx=8, pady=(0, 4))
+        self.canvas = tk.Canvas(self.chart_panel, background=PANEL, highlightthickness=0, cursor="crosshair")
         self.canvas.pack(fill="both", expand=True, padx=2, pady=2)
         self.canvas.bind("<Configure>", lambda _e: self._draw())
         self.canvas.bind("<Motion>", self._on_motion)
@@ -136,6 +138,85 @@ class CandleChartWindow:
         self.canvas.bind("<MouseWheel>", self._on_wheel)
         self.canvas.bind("<Button-4>", lambda e: self._zoom_at(e.x, 0.8))
         self.canvas.bind("<Button-5>", lambda e: self._zoom_at(e.x, 1.25))
+
+        self.webview = None
+        self._webview_ready = False
+        self._webview_error: str | None = None
+        if sys.platform == "win32":
+            try:
+                from pathlib import Path
+                from tkwry import WebView
+
+                web_root = Path(__file__).resolve().parent / "chart_web"
+                if (web_root / "index.html").is_file():
+                    self.webview = WebView(
+                        self.chart_panel,
+                        app=str(web_root),
+                        default_context_menus=False,
+                        hotkeys_zoom=False,
+                        open_external=False,
+                        background_color=(15, 23, 36, 255),
+                    )
+                    self.webview.pack(fill="both", expand=True)
+                    self.webview.bind("<<WebViewReady>>", self._on_webview_ready)
+                    self.webview.when_failed(self._on_webview_failed)
+                    self.canvas.pack_forget()
+                    self.tools.pack_forget()
+                    self.detail_panel.pack_forget()
+                    self.status.set("Menyiapkan chart tertanam…")
+            except ImportError:
+                self.status.set("Native chart · WebView2 belum dipasang")
+            except Exception as exc:
+                self._webview_error = f"{type(exc).__name__}: {str(exc)[:120]}"
+                self.status.set("WebView2 tidak tersedia · memakai chart native")
+
+    def _on_webview_ready(self, _event=None) -> None:
+        self._webview_ready = True
+        self.status.set("KLineCharts · INDODAX")
+        self._send_chart_snapshot()
+
+    def _on_webview_failed(self, error: Exception) -> None:
+        self._webview_error = f"{type(error).__name__}: {str(error)[:140]}"
+        self._webview_ready = False
+        if self.webview is not None:
+            try:
+                self.webview.destroy()
+            except Exception:
+                pass
+            self.webview = None
+        try:
+            self.tools.pack(fill="x", padx=8, pady=(0, 4), before=self.detail_panel)
+            self.detail_panel.pack(fill="x", padx=8, pady=(0, 4), before=self.chart_panel)
+            self.canvas.pack(fill="both", expand=True, padx=2, pady=2)
+            self.status.set("WebView2 gagal · chart native aktif")
+            self._draw()
+        except tk.TclError:
+            pass
+
+    def _send_chart_snapshot(self) -> None:
+        if not self.webview or not self._webview_ready or not self.analysis:
+            return
+        minutes, _days = TIMEFRAMES[self.tf.get()]
+        if minutes < 60:
+            period = {"span": minutes, "type": "minute"}
+        elif minutes < 1440:
+            period = {"span": minutes // 60, "type": "hour"}
+        elif minutes < 10080:
+            period = {"span": minutes // 1440, "type": "day"}
+        else:
+            period = {"span": minutes // 10080, "type": "week"}
+        payload = {
+            "symbol": self.symbol,
+            "timeframe": self.tf.get(),
+            "period": period,
+            "signal": self.analysis.get("signal", "WAIT"),
+            "candles": self.analysis.get("candles", []),
+        }
+        try:
+            encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            self.webview.eval_js(f"window.marketRadarUpdate && window.marketRadarUpdate({encoded});")
+        except (TypeError, ValueError, RuntimeError) as exc:
+            self.status.set(f"Gagal mengirim data ke chart: {type(exc).__name__}")
 
     def _schedule_auto_refresh(self) -> None:
         try:
@@ -154,6 +235,12 @@ class CandleChartWindow:
             self._auto_refresh_id = None
 
     def close(self) -> None:
+        if self.webview is not None:
+            try:
+                self.webview.destroy()
+            except Exception:
+                pass
+            self.webview = None
         if self._auto_refresh_id is not None:
             try:
                 self.window.after_cancel(self._auto_refresh_id)
@@ -551,6 +638,9 @@ class CandleChartWindow:
         self._draw()
 
     def _draw(self) -> None:
+        if self.webview is not None:
+            self._send_chart_snapshot()
+            return
         c = self.canvas
         c.delete("all")
         if not self.analysis or not self._plot_rows:
