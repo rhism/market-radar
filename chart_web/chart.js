@@ -13,6 +13,7 @@
   const indicatorValues = { EMA9: new Map(), VWAP: new Map() };
   let chart = null;
   let latestPayload = null;
+  let chartContext = null;
   let pendingViewport = null;
   let visibleIndicators = { EMA9: true, VWAP: true };
   let selectedOverlayButton = null;
@@ -133,24 +134,26 @@
 
   function applySnapshot(payload) {
     if (!payload || !Array.isArray(payload.candles)) return;
-    const sameContext = latestPayload &&
-      latestPayload.symbol === payload.symbol &&
-      latestPayload.timeframe === payload.timeframe;
+    const sameContext = chartContext &&
+      chartContext.symbol === payload.symbol &&
+      chartContext.timeframe === payload.timeframe;
     if (sameContext) {
       const oldBars = chart.getDataList();
-      const range = chart.getVisibleRange();
-      const lastVisibleIndex = Math.max(0, Math.min(oldBars.length - 1, Math.ceil(range.realTo) - 1));
+      const range = chart.getVisibleRange() || {};
+      const realTo = Number.isFinite(range.realTo) ? range.realTo : oldBars.length;
+      const lastVisibleIndex = Math.max(0, Math.min(oldBars.length - 1, Math.ceil(realTo) - 1));
       const anchorBar = oldBars[lastVisibleIndex];
       pendingViewport = oldBars.length ? {
         timestamp: anchorBar?.timestamp ?? null,
         barSpace: chart.getBarSpace(),
-        followLatest: range.realTo >= oldBars.length - 1
+        followLatest: realTo >= oldBars.length - 1
       } : null;
     } else {
       pendingViewport = null;
       if (latestPayload) chart.removeOverlay();
     }
     latestPayload = payload;
+    chartContext = { symbol: payload.symbol, timeframe: payload.timeframe };
     indicatorValues.EMA9.clear();
     indicatorValues.VWAP.clear();
     const bars = payload.candles.map(row => {
@@ -176,8 +179,14 @@
   }
 
   window.marketRadarUpdate = applySnapshot;
-  window.marketRadarClear = () => {
+  window.marketRadarClear = (context) => {
+    if (context && chartContext &&
+        (chartContext.symbol !== context.symbol || chartContext.timeframe !== context.timeframe)) {
+      chart.removeOverlay();
+    }
+    if (context) chartContext = { symbol: context.symbol, timeframe: context.timeframe };
     latestPayload = null;
+    pendingViewport = null;
     indicatorValues.EMA9.clear();
     indicatorValues.VWAP.clear();
     chart.resetData();
