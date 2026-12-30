@@ -25,7 +25,7 @@ from anomaly_radar import (
 )
 
 APP_NAME = "Market Radar"
-APP_VERSION = "1.13.4"
+APP_VERSION = "1.13.5"
 WIB = timezone(timedelta(hours=7), name="WIB")
 INDODAX_URL = "https://indodax.com/api/summaries"
 INDODAX_PAIRS_URL = "https://indodax.com/api/pairs"
@@ -2314,7 +2314,15 @@ class MarketRadarApp:
             hover_color="#293b51", text_color=COLORS["muted"], border_width=1,
             border_color=COLORS["border"], font=("Segoe UI", 22, "bold"),
         )
-        self.reads_page_button.pack(side="left", padx=(0, 0))
+        self.reads_page_button.pack(side="left", padx=(0, 7))
+        self.candles_page_button = ctk.CTkButton(
+            self.page_nav, text="CANDLES", command=self.open_candles_page,
+            width=142, height=36, corner_radius=8, fg_color=COLORS["panel2"],
+            hover_color="#293b51", text_color=COLORS["muted"], border_width=1,
+            border_color=COLORS["border"], font=("Segoe UI", 22, "bold"),
+            state="disabled",
+        )
+        self.candles_page_button.pack(side="left")
         ctk.CTkLabel(
             title_box, text="Crypto · Gold · Oil · US/Indonesia markets · rule-based market read",
             text_color=COLORS["muted"], font=("Segoe UI", 10), anchor="w", height=18,
@@ -2402,6 +2410,8 @@ class MarketRadarApp:
         # left/right sash so users can give the wider table more room as needed.
         self.market_page = ctk.CTkFrame(body, fg_color="transparent", corner_radius=0)
         self.reads_page = ctk.CTkFrame(body, fg_color="transparent", corner_radius=0)
+        self.candles_page = ctk.CTkFrame(body, fg_color=COLORS["bg"], corner_radius=0)
+        self.candle_chart_view: CandleChartWindow | None = None
         self.current_page = "market"
         self._sashes_initialized: set[str] = set()
 
@@ -2474,14 +2484,6 @@ class MarketRadarApp:
             border_color=COLORS["border"], font=("Segoe UI", 9),
         )
         self.density_button.pack(side="right", padx=(7, 0))
-        self.chart_button = ctk.CTkButton(
-            crypto_toolbar, text="▥  Candlestick Chart", command=self.open_selected_chart,
-            width=148, height=31, corner_radius=8, fg_color="#2367a5",
-            hover_color="#2f7fc4", text_color=COLORS["white"], border_width=1,
-            border_color=COLORS["blue"], font=("Segoe UI", 10, "bold"),
-        )
-        self.chart_button.pack(side="right", padx=(7, 0))
-
         crypto_cols = ("asset", "price", "change", "volume_idr", "range", "asof", "setup", "action")
         self.crypto_tree = ttk.Treeview(crypto_panel, columns=crypto_cols, show="headings", height=9)
         self.crypto_headers = {"asset": "Asset", "price": "Last IDR", "change": "24h", "volume_idr": "Vol 24h", "range": "Range", "asof": "Quote", "setup": "Market read", "action": "Action"}
@@ -2492,7 +2494,7 @@ class MarketRadarApp:
             self.crypto_tree.column(column, width=self.crypto_widths[column], minwidth=44,
                                     stretch=(column in ("asset", "setup")), anchor="center")
         self._tags(self.crypto_tree)
-        self.crypto_tree.bind("<<TreeviewSelect>>", lambda _event: self._update_crypto_plan())
+        self.crypto_tree.bind("<<TreeviewSelect>>", self._on_crypto_selection_changed)
         self.crypto_plan_var = tk.StringVar(value="Pilih aset untuk melihat rencana entry/exit bersyarat.")
         self.crypto_plan_label = ctk.CTkLabel(
             crypto_panel, textvariable=self.crypto_plan_var, text_color=COLORS["muted"],
@@ -2708,16 +2710,46 @@ class MarketRadarApp:
             text="Public data only · AI is optional/manual · No trading or wallet access · Quotes may be delayed · Not financial advice",
             text_color=COLORS["muted"], font=("Segoe UI", 9), anchor="w",
         ).pack(fill="x", padx=16, pady=(0, 6))
+        ctk.CTkLabel(
+            self.candles_page, text="CANDLE ANALYSIS",
+            text_color=COLORS["text"], font=("Segoe UI", 17, "bold"), anchor="w",
+        ).pack(fill="x", padx=16, pady=(12, 2))
+        ctk.CTkLabel(
+            self.candles_page,
+            text="Pilih aset dari Market Radar untuk melihat chart dan data candle INDODAX.",
+            text_color=COLORS["muted"], font=("Segoe UI", 10), anchor="w",
+        ).pack(fill="x", padx=16, pady=(0, 8))
+        self.candles_placeholder = ctk.CTkLabel(
+            self.candles_page, text="Belum ada aset dipilih.",
+            text_color=COLORS["muted"], font=("Segoe UI", 13),
+        )
+        self.candles_placeholder.pack(expand=True)
         self._show_page("market")
         self.root.after(350, self._set_initial_sashes)
 
     def _show_page(self, page: str) -> None:
         """Switch views from the header while keeping the app identity in place."""
-        if page not in {"market", "reads"}:
+        if page not in {"market", "reads", "candles"}:
             return
+        if page == "candles":
+            selected = self.crypto_tree.selection()
+            symbol = selected[0] if selected else None
+            if not symbol or symbol not in self.crypto_data or not self.crypto_data[symbol].get("available"):
+                self._update_candles_nav_state()
+                return
+            row = self.crypto_data[symbol]
+            self.candles_placeholder.pack_forget()
+            if self.candle_chart_view is None:
+                self.candle_chart_view = CandleChartWindow(
+                    self.candles_page, symbol, row, fetch_indodax_ohlc,
+                    analyze_vwap_ema9, embedded=True,
+                )
+            else:
+                self.candle_chart_view.set_asset(symbol, row)
         self.current_page = page
         self.market_page.pack_forget()
         self.reads_page.pack_forget()
+        self.candles_page.pack_forget()
         if page == "market":
             self.market_page.pack(fill="both", expand=True)
             self.market_page_button.configure(
@@ -2728,7 +2760,7 @@ class MarketRadarApp:
                 fg_color="transparent", text_color=COLORS["muted"],
                 border_color=COLORS["bg"],
             )
-        else:
+        elif page == "reads":
             self.reads_page.pack(fill="both", expand=True)
             self.market_page_button.configure(
                 fg_color="transparent", text_color=COLORS["muted"],
@@ -2738,12 +2770,28 @@ class MarketRadarApp:
                 fg_color="#2d72c7", text_color=COLORS["white"],
                 border_color="#3d83d4",
             )
+        else:
+            self.candles_page.pack(fill="both", expand=True)
+            self.market_page_button.configure(
+                fg_color="transparent", text_color=COLORS["muted"], border_color=COLORS["bg"],
+            )
+            self.reads_page_button.configure(
+                fg_color="transparent", text_color=COLORS["muted"], border_color=COLORS["bg"],
+            )
+        self.candles_page_button.configure(
+            fg_color="#2d72c7" if page == "candles" else "transparent",
+            text_color=COLORS["white"] if page == "candles" else COLORS["muted"],
+            border_color="#3d83d4" if page == "candles" else COLORS["bg"],
+        )
         # Only initializes a sash once per page, preserving manual resizing later.
-        self.root.after(150, self._set_initial_sashes)
+        if page in {"market", "reads"}:
+            self.root.after(150, self._set_initial_sashes)
 
     def _set_initial_sashes(self) -> None:
         """Set the starting left/right width on the currently visible page only."""
         if self.closing:
+            return
+        if self.current_page not in {"market", "reads"}:
             return
         split = self.market_split if self.current_page == "market" else self.reads_split
         page = self.current_page
@@ -3524,6 +3572,7 @@ class MarketRadarApp:
         if not rows:
             self.crypto_tree.insert("", "end", values=("No matching assets", "—", "—", "—", "—", "—", "Try another search/filter", "—"), tags=("neutral",))
             self.crypto_plan_var.set("Tidak ada aset yang cocok dengan pencarian/filter saat ini.")
+            self._update_candles_nav_state()
             return
         for symbol, name in rows:
             data = self.crypto_data.get(symbol, {})
@@ -3555,21 +3604,23 @@ class MarketRadarApp:
         elif children:
             self.crypto_tree.selection_set(children[0])
         self._update_crypto_plan()
+        self._update_candles_nav_state()
 
-    def open_selected_chart(self) -> None:
-        """Open the INDODAX candle chart for the selected crypto asset."""
+    def _on_crypto_selection_changed(self, _event: Any = None) -> None:
+        self._update_crypto_plan()
+        self._update_candles_nav_state()
+
+    def _update_candles_nav_state(self) -> None:
+        if not hasattr(self, "candles_page_button"):
+            return
         selected = self.crypto_tree.selection()
         symbol = selected[0] if selected else None
-        if not symbol or symbol not in self.crypto_data:
-            messagebox.showinfo(APP_NAME, "Pilih aset crypto terlebih dahulu.", parent=self.root)
-            return
-        row = self.crypto_data[symbol]
-        if not row.get("available"):
-            messagebox.showinfo(APP_NAME, f"Quote {symbol} belum tersedia.", parent=self.root)
-            return
-        CandleChartWindow(
-            self.root, symbol, row, fetch_indodax_ohlc, analyze_vwap_ema9,
-        )
+        available = bool(symbol and symbol in self.crypto_data and self.crypto_data[symbol].get("available"))
+        self.candles_page_button.configure(state="normal" if available else "disabled")
+
+    def open_candles_page(self) -> None:
+        """Open the dedicated candle-analysis page for the selected asset."""
+        self._show_page("candles")
 
     def _resize_crypto_plan_wrap(self, event: Any) -> None:
         """Keep the selected-asset details wrapping inside the resizable left pane."""
