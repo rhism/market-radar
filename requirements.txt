@@ -1,2 +1,6 @@
 # Pin the UI toolkit to the latest v5 release supported by this UI migration.
 customtkinter==5.2.2
+
+# Optional embedded WebView2 host for the KLineCharts Candles panel (Windows).
+# The native Tkinter chart remains the fallback if WebView2 Runtime is unavailable.
+tkwry==0.1.9
