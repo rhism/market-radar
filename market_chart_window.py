@@ -166,6 +166,10 @@ class CandleChartWindow:
                     self.webview.pack(fill="both", expand=True)
                     self.webview.bind("<<WebViewReady>>", self._on_webview_ready)
                     self.webview.when_failed(self._on_webview_failed)
+
+                    @self.webview.rpc("chart_engine_failed")
+                    def _chart_engine_failed(message: str) -> None:
+                        self._on_webview_failed(RuntimeError(message))
                     self.canvas.pack_forget()
                     self.tools.pack_forget()
                     self.detail_panel.pack_forget()
