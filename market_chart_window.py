@@ -17,15 +17,20 @@ WIB = timezone(timedelta(hours=7), name="WIB")
 class CandleChartWindow:
     def __init__(self, parent: tk.Misc, symbol: str, row: dict[str, Any],
                  fetcher: Callable[..., list[dict[str, Any]]],
-                 analyzer: Callable[..., dict[str, Any]]) -> None:
+                 analyzer: Callable[..., dict[str, Any]], *, embedded: bool = False) -> None:
         self.symbol, self.row = symbol, dict(row)
         self.fetcher, self.analyzer = fetcher, analyzer
-        self.window = ctk.CTkToplevel(parent)
-        self.window.title(f"Market Radar · {symbol}/IDR Candles")
-        self.window.geometry("1080x720")
-        self.window.minsize(820, 560)
-        self.window.configure(fg_color=BG)
-        self.window.transient(parent)
+        self.embedded = embedded
+        if embedded:
+            self.window = ctk.CTkFrame(parent, fg_color=BG, corner_radius=0)
+            self.window.pack(fill="both", expand=True)
+        else:
+            self.window = ctk.CTkToplevel(parent)
+            self.window.title(f"Market Radar · {symbol}/IDR Candles")
+            self.window.geometry("1080x720")
+            self.window.minsize(820, 560)
+            self.window.configure(fg_color=BG)
+            self.window.transient(parent)
         self.busy, self.analysis = False, None
         self._plot_rows: list[dict[str, Any]] = []
         self._plot_geometry: tuple[float, float, float, float, float, float] | None = None
@@ -33,15 +38,17 @@ class CandleChartWindow:
         self._auto_refresh_ms = 30_000
         self._auto_refresh_id: str | None = None
         self._build()
-        self.window.protocol("WM_DELETE_WINDOW", self.close)
+        if not self.embedded:
+            self.window.protocol("WM_DELETE_WINDOW", self.close)
         self.load()
         self._schedule_auto_refresh()
 
     def _build(self) -> None:
         header = ctk.CTkFrame(self.window, fg_color="transparent")
         header.pack(fill="x", padx=16, pady=(14, 8))
-        ctk.CTkLabel(header, text=f"{self.symbol} / IDR", font=("Segoe UI", 20, "bold"),
-                     text_color=TEXT).pack(side="left")
+        self.title_label = ctk.CTkLabel(header, text=f"{self.symbol} / IDR", font=("Segoe UI", 20, "bold"),
+                                        text_color=TEXT)
+        self.title_label.pack(side="left")
         self.signal = tk.StringVar(value="Menunggu candle…")
         ctk.CTkLabel(header, textvariable=self.signal, text_color=YELLOW,
                      font=("Segoe UI", 10, "bold")).pack(side="left", padx=16)
@@ -115,10 +122,21 @@ class CandleChartWindow:
             except tk.TclError:
                 pass
             self._auto_refresh_id = None
-        try:
-            self.window.destroy()
-        except tk.TclError:
-            pass
+        if not self.embedded:
+            try:
+                self.window.destroy()
+            except tk.TclError:
+                pass
+
+    def set_asset(self, symbol: str, row: dict[str, Any]) -> None:
+        """Switch this persistent chart view to another selected INDODAX asset."""
+        if symbol == self.symbol and row == self.row:
+            return
+        self.symbol, self.row = symbol, dict(row)
+        self.title_label.configure(text=f"{symbol} / IDR")
+        self.signal.set("Memuat aset…")
+        self.detail.set("Arahkan kursor ke candle untuk melihat detail OHLCV.")
+        self.load()
 
     def load(self) -> None:
         if self.busy or not self.window.winfo_exists():
