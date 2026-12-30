@@ -15,6 +15,24 @@ class ChartNumberFormattingTests(unittest.TestCase):
         self.assertEqual(CandleChartWindow._price(1000), "1,000")
         self.assertEqual(CandleChartWindow._price(1200), "1,200")
 
+    def test_candle_detail_shows_timestamp_ohlc_change_and_volume(self):
+        row = {
+            "time": 1798621200,
+            "open": 1000,
+            "high": 1125,
+            "low": 975,
+            "close": 1100,
+            "volume": 250000,
+        }
+        detail = CandleChartWindow._detail_text(row)
+        self.assertIn("O 1,000", detail)
+        self.assertIn("H 1,125", detail)
+        self.assertIn("L 975", detail)
+        self.assertIn("C 1,100", detail)
+        self.assertIn("Δ +10.00%", detail)
+        self.assertIn("Vol 250,000", detail)
+        self.assertIn("WIB", detail)
+
     def test_invalid_and_non_finite_values_are_hidden(self):
         self.assertEqual(CandleChartWindow._price(float("inf")), "—")
         self.assertEqual(CandleChartWindow._price(None), "—")
