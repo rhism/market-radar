@@ -25,7 +25,7 @@ from anomaly_radar import (
 )
 
 APP_NAME = "Market Radar"
-APP_VERSION = "1.14.1"
+APP_VERSION = "1.14.2"
 WIB = timezone(timedelta(hours=7), name="WIB")
 INDODAX_URL = "https://indodax.com/api/summaries"
 INDODAX_PAIRS_URL = "https://indodax.com/api/pairs"
