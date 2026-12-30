@@ -2715,7 +2715,7 @@ class MarketRadarApp:
         ctk.CTkLabel(
             self.candles_page, text="CANDLES  ·  INDODAX OHLCV",
             text_color=COLORS["muted"], font=("Segoe UI", 10, "bold"), anchor="w",
-        ).pack(fill="x", padx=16, pady=(14, 14))
+        ).pack(fill="x", padx=16, pady=(2, 2))
         self.candles_placeholder = ctk.CTkLabel(
             self.candles_page, text="Belum ada aset dipilih.",
             text_color=COLORS["muted"], font=("Segoe UI", 13),
