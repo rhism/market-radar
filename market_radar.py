@@ -25,7 +25,7 @@ from anomaly_radar import (
 )
 
 APP_NAME = "Market Radar"
-APP_VERSION = "1.13.7"
+APP_VERSION = "1.13.8"
 WIB = timezone(timedelta(hours=7), name="WIB")
 INDODAX_URL = "https://indodax.com/api/summaries"
 INDODAX_PAIRS_URL = "https://indodax.com/api/pairs"
@@ -2323,10 +2323,11 @@ class MarketRadarApp:
             state="disabled",
         )
         self.candles_page_button.pack(side="left")
-        ctk.CTkLabel(
+        self.market_tagline = ctk.CTkLabel(
             title_box, text="Crypto · Gold · Oil · US/Indonesia markets · rule-based market read",
             text_color=COLORS["muted"], font=("Segoe UI", 10), anchor="w", height=18,
-        ).pack(anchor="w", pady=0)
+        )
+        self.market_tagline.pack(anchor="w", pady=0)
 
         controls = ctk.CTkFrame(header, fg_color="transparent", corner_radius=0)
         controls.pack(side="right", anchor="ne", padx=(10, 0))
@@ -2714,7 +2715,7 @@ class MarketRadarApp:
         ctk.CTkLabel(
             self.candles_page, text="CANDLES  ·  INDODAX OHLCV",
             text_color=COLORS["muted"], font=("Segoe UI", 10, "bold"), anchor="w",
-        ).pack(fill="x", padx=16, pady=(4, 3))
+        ).pack(fill="x", padx=16, pady=(14, 14))
         self.candles_placeholder = ctk.CTkLabel(
             self.candles_page, text="Belum ada aset dipilih.",
             text_color=COLORS["muted"], font=("Segoe UI", 13),
@@ -2743,6 +2744,11 @@ class MarketRadarApp:
             else:
                 self.candle_chart_view.set_asset(symbol, row)
         self.current_page = page
+        # Keep the global market tagline off the focused Candles workspace.
+        if page == "candles":
+            self.market_tagline.pack_forget()
+        elif not self.market_tagline.winfo_manager():
+            self.market_tagline.pack(anchor="w", pady=0)
         # The Candles workspace is dedicated to the selected crypto chart.
         if page == "candles":
             self.market_price_cards.pack_forget()
