@@ -196,11 +196,7 @@ class CandleChartWindow:
                         return {"ok": True}
                     # KLineCharts owns its own header and drawing toolbar; hide the
                     # duplicate native Tk controls while the embedded chart is active.
-                    self.native_header.pack_forget()
-                    self.native_bar.pack_forget()
-                    self.canvas.pack_forget()
-                    self.tools.pack_forget()
-                    self.detail_panel.pack_forget()
+                    self._hide_native_controls()
                     self.status.set("Menyiapkan chart tertanam…")
             except ImportError:
                 self.status.set("Native chart · WebView2 belum dipasang")
@@ -208,8 +204,20 @@ class CandleChartWindow:
                 self._webview_error = f"{type(exc).__name__}: {str(exc)[:120]}"
                 self.status.set("WebView2 tidak tersedia · memakai chart native")
 
+    def _hide_native_controls(self) -> None:
+        """Keep only the KLineCharts controls visible while WebView2 is active."""
+        for widget in (
+            self.native_header, self.native_bar, self.tools,
+            self.detail_panel, self.canvas,
+        ):
+            try:
+                widget.pack_forget()
+            except (tk.TclError, AttributeError):
+                pass
+
     def _on_webview_ready(self, _event=None) -> None:
         self._webview_ready = True
+        self._hide_native_controls()
         self.status.set("KLineCharts · INDODAX")
         self._send_chart_snapshot()
 
@@ -218,6 +226,7 @@ class CandleChartWindow:
             from tkwry import PageLoadEvent
             if event == PageLoadEvent.Finished:
                 self._webview_page_loaded = True
+                self._hide_native_controls()
                 self._send_chart_snapshot()
         except Exception:
             pass
