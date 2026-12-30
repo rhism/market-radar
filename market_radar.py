@@ -25,7 +25,7 @@ from anomaly_radar import (
 )
 
 APP_NAME = "Market Radar"
-APP_VERSION = "1.13.6"
+APP_VERSION = "1.13.7"
 WIB = timezone(timedelta(hours=7), name="WIB")
 INDODAX_URL = "https://indodax.com/api/summaries"
 INDODAX_PAIRS_URL = "https://indodax.com/api/pairs"
@@ -2375,8 +2375,8 @@ class MarketRadarApp:
             font=("Segoe UI", 10), anchor="w",
         ).pack(fill="both", expand=True, padx=13, pady=0)
 
-        cards = ctk.CTkFrame(self.root, fg_color="transparent", corner_radius=0)
-        cards.pack(fill="x", padx=16, pady=(0, 10))
+        self.market_price_cards = ctk.CTkFrame(self.root, fg_color="transparent", corner_radius=0)
+        self.market_price_cards.pack(fill="x", padx=16, pady=(0, 10))
         self.card_vars: dict[str, tk.StringVar] = {}
         card_specs = [
             ("BTC", "BITCOIN / IDR", COLORS["blue"]),
@@ -2385,9 +2385,9 @@ class MarketRadarApp:
             ("BZ=F", "BRENT CRUDE", COLORS["yellow"]),
         ]
         for i, (key, label, accent) in enumerate(card_specs):
-            cards.grid_columnconfigure(i, weight=1, uniform="market_cards")
+            self.market_price_cards.grid_columnconfigure(i, weight=1, uniform="market_cards")
             frame = ctk.CTkFrame(
-                cards, fg_color=COLORS["panel"], corner_radius=12,
+                self.market_price_cards, fg_color=COLORS["panel"], corner_radius=12,
                 border_width=1, border_color=COLORS["border"], height=82,
             )
             frame.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 8, 0))
@@ -2403,8 +2403,9 @@ class MarketRadarApp:
                 font=("Segoe UI", 15, "bold"), anchor="w",
             ).pack(anchor="w", padx=13, pady=(0, 7))
 
-        body = ctk.CTkFrame(self.root, fg_color="transparent", corner_radius=0)
-        body.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        self.page_body = ctk.CTkFrame(self.root, fg_color="transparent", corner_radius=0)
+        self.page_body.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        body = self.page_body
 
         # Navigation buttons stay in the header. Each page has a draggable
         # left/right sash so users can give the wider table more room as needed.
@@ -2742,6 +2743,11 @@ class MarketRadarApp:
             else:
                 self.candle_chart_view.set_asset(symbol, row)
         self.current_page = page
+        # The Candles workspace is dedicated to the selected crypto chart.
+        if page == "candles":
+            self.market_price_cards.pack_forget()
+        elif not self.market_price_cards.winfo_manager():
+            self.market_price_cards.pack(fill="x", padx=16, pady=(0, 10), before=self.page_body)
         self.market_page.pack_forget()
         self.reads_page.pack_forget()
         self.candles_page.pack_forget()
