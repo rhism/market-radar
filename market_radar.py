@@ -25,7 +25,7 @@ from anomaly_radar import (
 )
 
 APP_NAME = "Market Radar"
-APP_VERSION = "1.13.4"
+APP_VERSION = "1.13.5"
 WIB = timezone(timedelta(hours=7), name="WIB")
 INDODAX_URL = "https://indodax.com/api/summaries"
 INDODAX_PAIRS_URL = "https://indodax.com/api/pairs"
@@ -3572,6 +3572,7 @@ class MarketRadarApp:
         if not rows:
             self.crypto_tree.insert("", "end", values=("No matching assets", "—", "—", "—", "—", "—", "Try another search/filter", "—"), tags=("neutral",))
             self.crypto_plan_var.set("Tidak ada aset yang cocok dengan pencarian/filter saat ini.")
+            self._update_candles_nav_state()
             return
         for symbol, name in rows:
             data = self.crypto_data.get(symbol, {})
