@@ -1,142 +1,55 @@
 (() => {
   "use strict";
-  const K = window.klinecharts;
+
+  const TV = window.LightweightCharts;
   const el = (id) => document.getElementById(id);
   const status = el("status");
-  if (!K || typeof K.init !== "function") {
-    const message = "KLineCharts failed to load. Check the network connection; native chart fallback will be restored.";
+  const chartHost = el("chart");
+  const drawingLayer = el("draw-layer");
+
+  if (!TV || typeof TV.createChart !== "function") {
+    const message = "TradingView Lightweight Charts gagal dimuat. Periksa koneksi internet.";
     status.textContent = message;
     if (window.tkwry?.invoke) window.tkwry.invoke("chart_engine_failed", { message }).catch(() => {});
     return;
   }
 
-  window.addEventListener("error", event => {
-    const message = "Chart runtime error: " + (event.message || "unknown JavaScript error");
-    status.textContent = message;
-    if (window.tkwry?.invoke) window.tkwry.invoke("chart_engine_failed", { message }).catch(() => {});
-  });
-
-  const indicatorValues = { EMA9: new Map(), VWAP: new Map() };
-  let chart = null;
-  let latestPayload = null;
-  let chartContext = null;
-  let pendingViewport = null;
-  let visibleIndicators = { EMA9: true, VWAP: true };
-  let selectedOverlayButton = null;
-
-  K.registerIndicator({
-    name: "MR_EMA9", shortName: "EMA 9", series: "price",
-    figures: [{ key: "value", title: "EMA 9: ", type: "line" }],
-    styles: { lines: [{ color: "#77b6ff", size: 2, style: "solid" }] },
-    calc: (bars) => Object.fromEntries(bars.map((bar) => [
-      bar.timestamp, { value: indicatorValues.EMA9.get(bar.timestamp) ?? null }
-    ]))
-  });
-  K.registerIndicator({
-    name: "MR_VWAP", shortName: "VWAP", series: "price",
-    figures: [{ key: "value", title: "VWAP: ", type: "line" }],
-    styles: { lines: [{ color: "#f1c66d", size: 2, style: "solid" }] },
-    calc: (bars) => Object.fromEntries(bars.map((bar) => [
-      bar.timestamp, { value: indicatorValues.VWAP.get(bar.timestamp) ?? null }
-    ]))
-  });
-
-  chart = K.init("chart", {
-    locale: "en-US",
-    timezone: "Asia/Jakarta",
-    styles: {
-      background: { color: "#0f1724" },
-      grid: { horizontal: { color: "#202c3d" }, vertical: { color: "#202c3d" } },
-      candle: {
-        bar: { upColor: "#47d7a0", downColor: "#ff737e", noChangeColor: "#93a4bb",
-          upBorderColor: "#47d7a0", downBorderColor: "#ff737e",
-          upWickColor: "#47d7a0", downWickColor: "#ff737e" }
-      },
-      indicator: { bars: [{ upColor: "#47d7a0", downColor: "#ff737e", noChangeColor: "#93a4bb" }] },
-      xAxis: { axisLine: { color: "#34445b" }, tickText: { color: "#91a3ba" } },
-      yAxis: { axisLine: { color: "#34445b" }, tickText: { color: "#91a3ba" } },
-      crosshair: { horizontal: { line: { color: "#8fa3bc", style: "dashed" } },
-        vertical: { line: { color: "#8fa3bc", style: "dashed" } } }
-    }
-  });
-
-  // KLineCharts 10.x accepts historical data only through setDataLoader.
-  // Keep one stable loader and let Python replace its in-memory snapshot.
+  let chart;
+  let candleSeries;
+  let emaSeries;
+  let vwapSeries;
+  let volumeSeries;
+  let currentPayload = null;
+  let currentContext = null;
   let latestBars = [];
-  let configuredTicker = "INDODAX";
-  let configuredPeriod = { span: 1, type: "hour" };
-  chart.setSymbol({ ticker: configuredTicker, pricePrecision: 2, volumePrecision: 0 });
-  chart.setPeriod(configuredPeriod);
-  chart.setDataLoader({
-    getBars: ({ callback }) => {
-      const snapshot = latestBars.slice();
-      window.setTimeout(() => callback(snapshot, { forward: false, backward: false }), 0);
-    },
-    subscribeBar: () => {},
-    unsubscribeBar: () => {}
-  });
-
-  function setIndicatorVisibility(name, visible) {
-    visibleIndicators[name] = visible;
-    const indicator = name === "EMA9" ? "MR_EMA9" : "MR_VWAP";
-    try {
-      chart.overrideIndicator({ name: indicator, paneId: "candle_pane", visible });
-    } catch (error) {
-      status.textContent = "Indicator error: " + error.message;
-    }
-  }
-
-  // Bind controls before creating optional indicators. A failure in an
-  // indicator must never leave the entire toolbar inert.
-  el("ema-toggle").addEventListener("change", e => setIndicatorVisibility("EMA9", e.target.checked));
-  el("vwap-toggle").addEventListener("change", e => setIndicatorVisibility("VWAP", e.target.checked));
-
-  document.querySelectorAll("[data-overlay]").forEach(button => {
-    button.addEventListener("click", () => {
-      try {
-        const id = chart.createOverlay(button.dataset.overlay);
-        if (!id) throw new Error("Overlay tidak didukung: " + button.dataset.overlay);
-        if (selectedOverlayButton) selectedOverlayButton.classList.remove("active");
-        selectedOverlayButton = button;
-        button.classList.add("active");
-        status.textContent = "Tool aktif: " + button.title;
-      } catch (error) {
-        status.textContent = "Gagal mengaktifkan tool: " + error.message;
-      }
-    });
-  });
-  el("clear").addEventListener("click", () => {
-    try { chart.removeOverlay(); selectedOverlayButton?.classList.remove("active"); selectedOverlayButton = null; }
-    catch (error) { status.textContent = "Clear error: " + error.message; }
-  });
-  el("fit").addEventListener("click", () => {
-    const bars = chart.getDataList();
-    if (!bars.length) { status.textContent = "Belum ada candle untuk di-fit"; return; }
-    const availableWidth = Math.max(200, el("chart").clientWidth - 100);
-    const barSpace = Math.max(2, Math.min(20, availableWidth / bars.length));
-    chart.setBarSpace(barSpace);
-    chart.scrollToRealTime();
-  });
-
-  // Indicators are optional: create them independently so one bad indicator
-  // cannot stop chart interaction or data rendering.
-  try {
-    const volumeId = chart.createIndicator("VOL");
-    const volume = chart.getIndicators({ name: "VOL" })[0];
-    if (volume?.paneId) chart.setPaneOptions({ id: volume.paneId, height: 92, minHeight: 64, dragEnabled: true });
-  } catch (error) {
-    status.textContent = "Volume pane error: " + error.message;
-  }
-  try { chart.createIndicator({ name: "MR_EMA9", paneId: "candle_pane" }, true); }
-  catch (error) { status.textContent = "EMA 9 indicator error: " + error.message; }
-  try { chart.createIndicator({ name: "MR_VWAP", paneId: "candle_pane" }, true); }
-  catch (error) { status.textContent = "VWAP indicator error: " + error.message; }
-
-  let pricePrecision = 0;
+  let activeTool = "select";
+  let draft = null;
+  let selectedDrawing = -1;
+  let drawings = [];
+  let undoStack = [];
+  let redoStack = [];
+  let isPointerDown = false;
+  let dragState = null;
+  let pricePrecision = 2;
   let volumePrecision = 2;
-  function inferPricePrecision(bars) {
-    const latest = bars[bars.length - 1];
-    const price = Math.abs(Number(latest?.close));
+  let visibleIndicators = { EMA9: true, VWAP: true };
+
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  const finite = (value) => Number.isFinite(Number(value));
+  const WIB_FORMAT = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta", day: "2-digit", month: "2-digit", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  });
+
+  function formatNumber(value, precision) {
+    if (!finite(value)) return "—";
+    return Number(value).toLocaleString("id-ID", {
+      minimumFractionDigits: 0, maximumFractionDigits: precision
+    });
+  }
+
+  function inferPrecision(value) {
+    const price = Math.abs(Number(value));
     if (!Number.isFinite(price) || price === 0) return 2;
     if (price >= 1000) return 0;
     if (price >= 1) return 2;
@@ -145,166 +58,506 @@
     return 8;
   }
 
-  function inferVolumePrecision(bars) {
-    const volume = Math.abs(Number(bars[bars.length - 1]?.volume));
-    if (!Number.isFinite(volume) || volume === 0) return 2;
-    if (volume >= 100) return 0;
-    if (volume >= 1) return 2;
-    if (volume >= 0.01) return 4;
-    if (volume >= 0.0001) return 6;
-    return 8;
+  function formatTime(time) {
+    if (typeof time === "number") return WIB_FORMAT.format(new Date(time * 1000));
+    return String(time);
   }
 
-  function formatNumber(value, precision) {
-    if (value == null || !Number.isFinite(Number(value))) return "—";
-    return Number(value).toLocaleString("en-US", {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: precision
+  chart = TV.createChart(chartHost, {
+    width: Math.max(320, chartHost.clientWidth),
+    height: Math.max(260, chartHost.clientHeight),
+    layout: {
+      background: { type: TV.ColorType.Solid, color: "#0f1724" },
+      textColor: "#91a3ba",
+      attributionLogo: true,
+      panes: { separatorColor: "#263449", separatorHoverColor: "#477eae" }
+    },
+    grid: {
+      vertLines: { color: "#202c3d" },
+      horzLines: { color: "#202c3d" }
+    },
+    crosshair: {
+      mode: TV.CrosshairMode.Normal,
+      vertLine: { color: "#8fa3bc", width: 1, style: TV.LineStyle.Dashed, labelBackgroundColor: "#34445b" },
+      horzLine: { color: "#8fa3bc", width: 1, style: TV.LineStyle.Dashed, labelBackgroundColor: "#34445b" }
+    },
+    rightPriceScale: {
+      borderColor: "#34445b",
+      scaleMargins: { top: 0.08, bottom: 0.22 },
+      minimumWidth: 76
+    },
+    timeScale: {
+      borderColor: "#34445b",
+      timeVisible: true,
+      secondsVisible: false,
+      rightOffset: 6,
+      barSpacing: 8,
+      minBarSpacing: 2,
+      tickMarkFormatter: (time) => formatTime(time)
+    },
+    localization: { timeFormatter: (time) => formatTime(time) },
+    handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+    handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true }
+  });
+
+  candleSeries = chart.addSeries(TV.CandlestickSeries, {
+    upColor: "#47d7a0", downColor: "#ff737e",
+    borderUpColor: "#47d7a0", borderDownColor: "#ff737e",
+    wickUpColor: "#47d7a0", wickDownColor: "#ff737e",
+    priceLineVisible: true, lastValueVisible: true
+  });
+  emaSeries = chart.addSeries(TV.LineSeries, {
+    color: "#77b6ff", lineWidth: 2, priceLineVisible: false, lastValueVisible: false,
+    crosshairMarkerVisible: false, title: "EMA 9"
+  });
+  vwapSeries = chart.addSeries(TV.LineSeries, {
+    color: "#f1c66d", lineWidth: 2, priceLineVisible: false, lastValueVisible: false,
+    crosshairMarkerVisible: false, title: "VWAP"
+  });
+  volumeSeries = chart.addSeries(TV.HistogramSeries, {
+    priceScaleId: "volume",
+    priceFormat: { type: "volume" },
+    priceLineVisible: false,
+    lastValueVisible: false,
+    base: 0
+  });
+  chart.priceScale("volume").applyOptions({
+    scaleMargins: { top: 0.82, bottom: 0 },
+    visible: false,
+    borderVisible: false
+  });
+
+  function sizeDrawingLayer() {
+    const rect = chartHost.getBoundingClientRect();
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    drawingLayer.width = Math.max(1, Math.floor(rect.width * dpr));
+    drawingLayer.height = Math.max(1, Math.floor(rect.height * dpr));
+    drawingLayer.style.width = rect.width + "px";
+    drawingLayer.style.height = rect.height + "px";
+    const ctx = drawingLayer.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    redrawDrawings();
+  }
+
+  function pointToPixel(point) {
+    if (!point) return null;
+    const x = chart.timeScale().timeToCoordinate(point.time);
+    const y = candleSeries.priceToCoordinate(point.price);
+    return x == null || y == null ? null : { x, y };
+  }
+
+  function pixelToPoint(event) {
+    const rect = drawingLayer.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const time = chart.timeScale().coordinateToTime(x);
+    const price = candleSeries.coordinateToPrice(y);
+    if (time == null || price == null || !Number.isFinite(price)) return null;
+    if (typeof time !== "number") return null;
+    return { time, price };
+  }
+
+  function drawLine(ctx, a, b, color, width, dash) {
+    const p1 = pointToPixel(a);
+    const p2 = pointToPixel(b);
+    if (!p1 || !p2) return;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    if (dash) ctx.setLineDash(dash);
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawDrawing(ctx, item, index, width, height) {
+    const selected = index === selectedDrawing;
+    const color = selected ? "#ffffff" : "#b48cff";
+    const lineWidth = selected ? 2.5 : 1.8;
+    const p = item.points || [];
+    if (!p.length) return;
+
+    if (item.type === "horizontal") {
+      const q = pointToPixel(p[0]);
+      if (q) drawLine(ctx, { time: p[0].time, price: p[0].price }, { time: latestBars[latestBars.length - 1]?.time ?? p[0].time, price: p[0].price }, color, lineWidth, [6, 4]);
+      if (q) {
+        ctx.save(); ctx.strokeStyle = color; ctx.setLineDash([6, 4]); ctx.beginPath();
+        ctx.moveTo(0, q.y); ctx.lineTo(width, q.y); ctx.stroke(); ctx.restore();
+      }
+    } else if (item.type === "vertical") {
+      const q = pointToPixel(p[0]);
+      if (q) {
+        ctx.save(); ctx.strokeStyle = color; ctx.setLineDash([6, 4]); ctx.beginPath();
+        ctx.moveTo(q.x, 0); ctx.lineTo(q.x, height); ctx.stroke(); ctx.restore();
+      }
+    } else if (item.type === "ray" || item.type === "trend" || item.type === "fib") {
+      if (p.length < 2) return;
+      const a = pointToPixel(p[0]);
+      const b = pointToPixel(p[1]);
+      if (!a || !b) return;
+      if (item.type === "ray") {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const endX = dx === 0 ? b.x : (dx > 0 ? width : 0);
+        const endY = dx === 0 ? b.y : a.y + (dy / dx) * (endX - a.x);
+        ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = lineWidth;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(endX, endY); ctx.stroke(); ctx.restore();
+      } else if (item.type === "trend") {
+        drawLine(ctx, p[0], p[1], color, lineWidth);
+      } else {
+        const ratios = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+        ratios.forEach((ratio) => {
+          const y = a.y + (b.y - a.y) * ratio;
+          ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+          ctx.fillStyle = color; ctx.font = "10px Segoe UI"; ctx.textAlign = "right";
+          ctx.fillText((ratio * 100).toFixed(1) + "%", width - 8, y - 4); ctx.restore();
+        });
+      }
+    } else if (item.type === "channel") {
+      if (p.length < 3) return;
+      const a = pointToPixel(p[0]), b = pointToPixel(p[1]), c = pointToPixel(p[2]);
+      if (!a || !b || !c) return;
+      const d = { x: b.x + (c.x - a.x), y: b.y + (c.y - a.y) };
+      ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = lineWidth;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y);
+      ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke(); ctx.restore();
+    } else if (item.type === "brush") {
+      ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = lineWidth;
+      ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath();
+      p.forEach((point, i) => {
+        const q = pointToPixel(point);
+        if (!q) return;
+        if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
+      });
+      ctx.stroke(); ctx.restore();
+    }
+
+    if (selected) {
+      p.forEach((point) => {
+        const q = pointToPixel(point);
+        if (!q) return;
+        ctx.save(); ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "#b48cff"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(q.x, q.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+      });
+    }
+  }
+
+  function redrawDrawings() {
+    if (!drawingLayer || !chart) return;
+    const ctx = drawingLayer.getContext("2d");
+    const width = drawingLayer.clientWidth;
+    const height = drawingLayer.clientHeight;
+    ctx.clearRect(0, 0, width, height);
+    drawings.forEach((item, index) => drawDrawing(ctx, item, index, width, height));
+    if (draft) drawDrawing(ctx, draft, -1, width, height);
+  }
+
+  function snapshotDrawings() {
+    undoStack.push(clone(drawings));
+    if (undoStack.length > 50) undoStack.shift();
+    redoStack = [];
+  }
+
+  function setTool(tool) {
+    activeTool = tool;
+    draft = null;
+    drawingLayer.dataset.tool = tool;
+    document.querySelectorAll("[data-tool]").forEach((button) => {
+      button.classList.toggle("active", button.dataset.tool === tool);
     });
+    status.textContent = tool === "select" ? "Select · drag chart to pan, drag a drawing to edit"
+      : "Tool aktif: " + tool;
   }
 
-  function formatPrice(value) {
-    return formatNumber(value, pricePrecision);
+  function toolPointCount(tool) {
+    return ({ trend: 2, ray: 2, fib: 2, channel: 3 })[tool] || 1;
   }
 
-  function formatVolume(value) {
-    return formatNumber(value, volumePrecision);
+  function hitDrawing(point) {
+    const target = pointToPixel(point);
+    if (!target) return -1;
+    let best = -1;
+    let bestDistance = 10;
+    drawings.forEach((item, index) => {
+      const pts = item.points || [];
+      const pixels = pts.map(pointToPixel).filter(Boolean);
+      if (pixels.length === 1) {
+        const distance = Math.hypot(target.x - pixels[0].x, target.y - pixels[0].y);
+        if (distance < bestDistance) { bestDistance = distance; best = index; }
+      }
+      for (let i = 1; i < pixels.length; i++) {
+        const a = pixels[i - 1], b = pixels[i];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const length2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((target.x - a.x) * dx + (target.y - a.y) * dy) / length2));
+        const distance = Math.hypot(target.x - (a.x + t * dx), target.y - (a.y + t * dy));
+        if (distance < bestDistance) { bestDistance = distance; best = index; }
+      }
+      if (item.type === "horizontal" && pixels[0]) {
+        const distance = Math.abs(target.y - pixels[0].y);
+        if (distance < bestDistance) { bestDistance = distance; best = index; }
+      }
+      if (item.type === "vertical" && pixels[0]) {
+        const distance = Math.abs(target.x - pixels[0].x);
+        if (distance < bestDistance) { bestDistance = distance; best = index; }
+      }
+    });
+    return best;
   }
+
+  function onPointerDown(event) {
+    const point = pixelToPoint(event);
+    if (!point) return;
+    isPointerDown = true;
+
+    if (activeTool === "select") {
+      const hit = hitDrawing(point);
+      if (hit < 0) { selectedDrawing = -1; redrawDrawings(); return; }
+      event.preventDefault();
+      event.stopPropagation();
+      selectedDrawing = hit;
+      snapshotDrawings();
+      dragState = { start: point, original: clone(drawings[hit]) };
+      drawingLayer.setPointerCapture(event.pointerId);
+      redrawDrawings();
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    drawingLayer.setPointerCapture(event.pointerId);
+    if (activeTool === "brush") {
+      snapshotDrawings();
+      draft = { type: "brush", points: [point] };
+      return;
+    }
+    if (!draft) {
+      draft = { type: activeTool, points: [point] };
+      if (toolPointCount(activeTool) === 1) {
+        snapshotDrawings(); drawings.push(draft); draft = null; setTool("select");
+      }
+    } else {
+      draft.points.push(point);
+      if (draft.points.length >= toolPointCount(activeTool)) {
+        snapshotDrawings(); drawings.push(draft); draft = null; setTool("select");
+      }
+    }
+    redrawDrawings();
+  }
+
+  function onPointerMove(event) {
+    if (!isPointerDown) {
+      if (activeTool !== "select" && !draft) {
+        const point = pixelToPoint(event);
+        if (point) status.textContent = "Tool aktif: " + activeTool + " · klik untuk menempatkan";
+      }
+      return;
+    }
+    const point = pixelToPoint(event);
+    if (!point) return;
+
+    if (activeTool === "select" && dragState && selectedDrawing >= 0) {
+      event.preventDefault(); event.stopPropagation();
+      const original = dragState.original;
+      const dt = point.time - dragState.start.time;
+      const dp = point.price - dragState.start.price;
+      drawings[selectedDrawing] = {
+        ...original,
+        points: original.points.map((p) => ({ time: p.time + dt, price: p.price + dp }))
+      };
+      redrawDrawings();
+      return;
+    }
+    if (activeTool !== "select") {
+      event.preventDefault(); event.stopPropagation();
+      if (activeTool === "brush" && draft) {
+        const previous = draft.points[draft.points.length - 1];
+        if (Math.abs(point.time - previous.time) > 0 || Math.abs(point.price - previous.price) > 0) draft.points.push(point);
+      } else if (draft && draft.points.length) {
+        draft.preview = point;
+      }
+      redrawDrawings();
+    }
+  }
+
+  function onPointerUp(event) {
+    if (activeTool === "brush" && draft) {
+      if (draft.points.length > 1) drawings.push(draft);
+      draft = null;
+      setTool("select");
+      redrawDrawings();
+    }
+    isPointerDown = false;
+    dragState = null;
+  }
+
+  drawingLayer.addEventListener("pointerdown", onPointerDown);
+  drawingLayer.addEventListener("pointermove", onPointerMove);
+  drawingLayer.addEventListener("pointerup", onPointerUp);
+  drawingLayer.addEventListener("pointercancel", onPointerUp);
+
+  document.querySelectorAll("[data-tool]").forEach((button) => {
+    button.addEventListener("click", () => setTool(button.dataset.tool));
+  });
+  el("clear").addEventListener("click", () => {
+    if (!drawings.length) return;
+    snapshotDrawings(); drawings = []; selectedDrawing = -1; redrawDrawings();
+    status.textContent = "Semua drawing dihapus";
+  });
+  el("delete").addEventListener("click", () => {
+    if (selectedDrawing < 0 || !drawings[selectedDrawing]) return;
+    snapshotDrawings(); drawings.splice(selectedDrawing, 1); selectedDrawing = -1; redrawDrawings();
+  });
+  el("undo").addEventListener("click", () => {
+    if (!undoStack.length) return;
+    redoStack.push(clone(drawings)); drawings = undoStack.pop(); selectedDrawing = -1; redrawDrawings();
+  });
+  el("redo").addEventListener("click", () => {
+    if (!redoStack.length) return;
+    undoStack.push(clone(drawings)); drawings = redoStack.pop(); selectedDrawing = -1; redrawDrawings();
+  });
+  el("fit").addEventListener("click", () => chart.timeScale().fitContent());
+  el("refresh").addEventListener("click", () => {
+    if (window.tkwry?.invoke) window.tkwry.invoke("refresh_chart", {}).catch(() => {});
+  });
+  el("timeframe").addEventListener("change", (event) => {
+    if (window.tkwry?.invoke) {
+      window.tkwry.invoke("set_timeframe", { timeframe: event.target.value }).catch(() => {});
+    }
+  });
+  el("ema-toggle").addEventListener("change", (event) => {
+    visibleIndicators.EMA9 = event.target.checked;
+    emaSeries.applyOptions({ visible: visibleIndicators.EMA9 });
+  });
+  el("vwap-toggle").addEventListener("change", (event) => {
+    visibleIndicators.VWAP = event.target.checked;
+    vwapSeries.applyOptions({ visible: visibleIndicators.VWAP });
+  });
 
   function renderOhlcv(bar) {
     if (!bar) {
-      el("ohlcv").textContent = "Move the crosshair over a candle to inspect OHLCV…";
+      el("ohlcv").textContent = "Arahkan crosshair ke candle untuk melihat OHLCV";
       return;
     }
-    const stamp = new Intl.DateTimeFormat("id-ID", {
-      timeZone: "Asia/Jakarta", day: "2-digit", month: "2-digit", year: "numeric",
-      hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-    }).format(new Date(bar.timestamp));
-    const change = bar.open ? ((bar.close / bar.open) - 1) * 100 : 0;
+    const change = bar.open ? (bar.close / bar.open - 1) * 100 : 0;
     el("ohlcv").textContent =
-      stamp + " WIB   O " + formatPrice(bar.open) +
-      "   H " + formatPrice(bar.high) + "   L " + formatPrice(bar.low) +
-      "   C " + formatPrice(bar.close) + "   " + change.toFixed(2) + "%" +
-      "   V " + formatVolume(bar.volume) +
-      "   EMA 9 " + formatPrice(indicatorValues.EMA9.get(bar.timestamp)) +
-      "   VWAP " + formatPrice(indicatorValues.VWAP.get(bar.timestamp));
+      formatTime(bar.time) + " WIB   O " + formatNumber(bar.open, pricePrecision) +
+      "   H " + formatNumber(bar.high, pricePrecision) +
+      "   L " + formatNumber(bar.low, pricePrecision) +
+      "   C " + formatNumber(bar.close, pricePrecision) +
+      "   " + change.toFixed(2) + "%   V " + formatNumber(bar.volume, volumePrecision) +
+      "   EMA 9 " + formatNumber(bar.ema9, pricePrecision) +
+      "   VWAP " + formatNumber(bar.vwap, pricePrecision);
   }
 
-  chart.subscribeAction("onCrosshairChange", crosshair => {
-    if (!crosshair || typeof crosshair.x !== "number" || !crosshair.paneId) return;
-    const converted = chart.convertFromPixel({ x: crosshair.x }, { paneId: "candle_pane" });
-    const bars = chart.getDataList();
-    const index = converted?.dataIndex;
-    renderOhlcv(Number.isInteger(index) ? bars[index] : null);
-  });
-  el("chart").addEventListener("mouseleave", () => {
-    const bars = chart.getDataList();
-    renderOhlcv(bars[bars.length - 1] || null);
+  chart.subscribeCrosshairMove((param) => {
+    if (!param || param.time == null) {
+      renderOhlcv(latestBars[latestBars.length - 1] || null);
+      return;
+    }
+    const candle = param.seriesData.get(candleSeries);
+    if (!candle) { renderOhlcv(null); return; }
+    const source = latestBars.find((bar) => bar.time === param.time);
+    renderOhlcv(source ? { ...source, ...candle } : candle);
   });
 
   function applySnapshot(payload) {
     if (!payload || !Array.isArray(payload.candles)) return;
-    const sameContext = chartContext &&
-      chartContext.symbol === payload.symbol &&
-      chartContext.timeframe === payload.timeframe;
-    if (sameContext) {
-      const oldBars = chart.getDataList();
-      const range = chart.getVisibleRange() || {};
-      const realTo = Number.isFinite(range.realTo) ? range.realTo : oldBars.length;
-      const lastVisibleIndex = Math.max(0, Math.min(oldBars.length - 1, Math.ceil(realTo) - 1));
-      const anchorBar = oldBars[lastVisibleIndex];
-      pendingViewport = oldBars.length ? {
-        timestamp: anchorBar?.timestamp ?? null,
-        barSpace: chart.getBarSpace(),
-        followLatest: realTo >= oldBars.length - 1
-      } : null;
-    } else {
-      pendingViewport = null;
-      if (latestPayload) chart.removeOverlay();
-    }
-    latestPayload = payload;
-    chartContext = { symbol: payload.symbol, timeframe: payload.timeframe };
-    indicatorValues.EMA9.clear();
-    indicatorValues.VWAP.clear();
-    const bars = payload.candles.map(row => {
-      const timestamp = Number(row.time) * 1000;
-      if (row.ema9 != null) indicatorValues.EMA9.set(timestamp, Number(row.ema9));
-      if (row.vwap != null) indicatorValues.VWAP.set(timestamp, Number(row.vwap));
-      return {
-        timestamp, open: Number(row.open), high: Number(row.high),
-        low: Number(row.low), close: Number(row.close), volume: Number(row.volume || 0)
-      };
-    }).filter(row => Object.values(row).every(Number.isFinite)).sort((a,b) => a.timestamp-b.timestamp);
-    latestPayload.candles = bars;
-    pricePrecision = inferPricePrecision(bars);
-    volumePrecision = inferVolumePrecision(bars);
-    el("symbol").textContent = (payload.symbol || "—") + " / IDR";
-    el("signal").textContent = payload.signal || "INDODAX closed candles";
-    status.textContent = bars.length + " closed candles · " + (payload.timeframe || "—") + " · INDODAX";
-    const last = bars[bars.length - 1];
-    renderOhlcv(last || null);
+    const sameContext = currentContext &&
+      currentContext.symbol === payload.symbol &&
+      currentContext.timeframe === payload.timeframe;
+    const oldRange = sameContext ? chart.timeScale().getVisibleLogicalRange() : null;
+    const wasAtRight = oldRange && latestBars.length &&
+      oldRange.to >= latestBars.length - 2;
 
-    // Update the loader's backing snapshot before changing symbol/period.
-    // In v10, setSymbol/setPeriod/resetData trigger getBars; applyNewData was
-    // removed and must never be called.
-    latestBars = bars;
-    const nextTicker = payload.symbol || "INDODAX";
-    const nextPeriod = payload.period || { span: 1, type: "hour" };
-    const tickerChanged = nextTicker !== configuredTicker;
-    const periodChanged = nextPeriod.span !== configuredPeriod.span ||
-      nextPeriod.type !== configuredPeriod.type;
-    if (tickerChanged) {
-      configuredTicker = nextTicker;
-      chart.setSymbol({ ticker: configuredTicker, pricePrecision, volumePrecision });
-    }
-    if (periodChanged) {
-      configuredPeriod = { span: nextPeriod.span, type: nextPeriod.type };
-      chart.setPeriod(configuredPeriod);
-    }
-    if (!tickerChanged && !periodChanged) chart.resetData();
-    requestAnimationFrame(() => {
-      if (pendingViewport) {
-        const viewport = pendingViewport;
-        pendingViewport = null;
-        chart.setBarSpace(viewport.barSpace);
-        if (viewport.followLatest) chart.scrollToRealTime();
-        else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
-      } else {
-        chart.scrollToRealTime();
-      }
-      const rendered = chart.getDataList().length;
-      status.textContent = rendered === bars.length
-        ? rendered + " candles rendered · " + (payload.timeframe || "—") + " · INDODAX"
-        : "Data mismatch · received " + bars.length + " / rendered " + rendered;
+    const unique = new Map();
+    payload.candles.forEach((row) => {
+      const time = Math.floor(Number(row.time));
+      const values = [row.open, row.high, row.low, row.close, row.volume];
+      if (!Number.isFinite(time) || !values.every(finite)) return;
+      unique.set(time, {
+        time,
+        open: Number(row.open), high: Number(row.high), low: Number(row.low),
+        close: Number(row.close), volume: Number(row.volume || 0),
+        ema9: finite(row.ema9) ? Number(row.ema9) : null,
+        vwap: finite(row.vwap) ? Number(row.vwap) : null
+      });
     });
-    setIndicatorVisibility("EMA9", visibleIndicators.EMA9);
-    setIndicatorVisibility("VWAP", visibleIndicators.VWAP);
+    const bars = Array.from(unique.values()).sort((a, b) => a.time - b.time);
+    currentPayload = payload;
+    currentContext = { symbol: payload.symbol, timeframe: payload.timeframe };
+    latestBars = bars;
+
+    if (!sameContext) {
+      drawings = []; undoStack = []; redoStack = []; selectedDrawing = -1; draft = null;
+    }
+    pricePrecision = inferPrecision(bars[bars.length - 1]?.close);
+    volumePrecision = inferPrecision(bars[bars.length - 1]?.volume);
+
+    candleSeries.setData(bars.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
+    emaSeries.setData(bars.filter((bar) => bar.ema9 != null).map((bar) => ({ time: bar.time, value: bar.ema9 })));
+    vwapSeries.setData(bars.filter((bar) => bar.vwap != null).map((bar) => ({ time: bar.time, value: bar.vwap })));
+    volumeSeries.setData(bars.map((bar) => ({
+      time: bar.time, value: bar.volume,
+      color: bar.close >= bar.open ? "rgba(71,215,160,0.48)" : "rgba(255,115,126,0.48)"
+    })));
+
+    el("symbol").textContent = (payload.symbol || "—").toUpperCase() + " / IDR";
+    el("signal").textContent = payload.signal || "INDODAX closed candles";
+    el("timeframe").value = payload.timeframe || "1H";
+    if (bars.length) {
+      renderOhlcv(bars[bars.length - 1]);
+      status.textContent = bars.length + " candle tertutup · " + payload.timeframe + " · INDODAX";
+      if (!sameContext) chart.timeScale().fitContent();
+      else if (oldRange && !wasAtRight) chart.timeScale().setVisibleLogicalRange(oldRange);
+      else chart.timeScale().scrollToRealTime();
+    } else {
+      renderOhlcv(null);
+      status.textContent = "Belum ada candle tertutup dari INDODAX";
+    }
+    requestAnimationFrame(redrawDrawings);
   }
 
   window.marketRadarUpdate = applySnapshot;
   window.marketRadarClear = (context) => {
-    if (context && chartContext &&
-        (chartContext.symbol !== context.symbol || chartContext.timeframe !== context.timeframe)) {
-      chart.removeOverlay();
+    if (context && currentContext &&
+        (currentContext.symbol !== context.symbol || currentContext.timeframe !== context.timeframe)) {
+      drawings = []; undoStack = []; redoStack = []; selectedDrawing = -1;
     }
-    if (context) chartContext = { symbol: context.symbol, timeframe: context.timeframe };
-    latestPayload = null;
-    pendingViewport = null;
-    indicatorValues.EMA9.clear();
-    indicatorValues.VWAP.clear();
+    currentPayload = null;
     latestBars = [];
-    chart.resetData();
-    el("ohlcv").textContent = "Waiting for valid closed INDODAX candles…";
-    status.textContent = "No valid closed candles";
+    candleSeries.setData([]);
+    emaSeries.setData([]);
+    vwapSeries.setData([]);
+    volumeSeries.setData([]);
+    renderOhlcv(null);
+    status.textContent = "Menunggu candle INDODAX…";
+    redrawDrawings();
   };
-  window.marketRadarChartReady = true;
-  status.textContent = "KLineCharts ready · waiting for INDODAX data";
-  window.addEventListener("resize", () => chart.resize());
-  // tkwry exposes its JavaScript-to-Python bridge through window.tkwry.invoke.
-  // Notify Python only after the chart API and public update functions are ready.
-  if (window.tkwry?.invoke) {
-    window.tkwry.invoke("chart_ready", {}).catch(() => {
-      // Python → JavaScript updates use eval_js and do not require this RPC.
+
+  chart.timeScale().subscribeVisibleLogicalRangeChange(redrawDrawings);
+  chart.subscribeCrosshairMove(redrawDrawings);
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(() => {
+      chart.resize(Math.max(320, chartHost.clientWidth), Math.max(260, chartHost.clientHeight));
+      sizeDrawingLayer();
     });
+    observer.observe(chartHost);
+  } else {
+    window.addEventListener("resize", () => {
+      chart.resize(Math.max(320, chartHost.clientWidth), Math.max(260, chartHost.clientHeight));
+      sizeDrawingLayer();
+    });
+  }
+  sizeDrawingLayer();
+  setTool("select");
+  window.marketRadarChartReady = true;
+  status.textContent = "TradingView Lightweight Charts siap · menunggu data INDODAX";
+  if (window.tkwry?.invoke) {
+    window.tkwry.invoke("chart_ready", {}).catch(() => {});
   }
 })();
