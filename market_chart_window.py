@@ -170,6 +170,18 @@ class CandleChartWindow:
                     @self.webview.rpc("chart_engine_failed")
                     def _chart_engine_failed(message: str) -> None:
                         self._on_webview_failed(RuntimeError(message))
+
+                    @self.webview.rpc("chart_ready")
+                    def _chart_ready() -> dict[str, bool]:
+                        # This explicit handshake is authoritative; tkwry does not
+                        # expose the WebView2 chrome.webview.postMessage bridge.
+                        self._webview_ready = True
+                        self._webview_page_loaded = True
+                        try:
+                            self.window.after_idle(self._send_chart_snapshot)
+                        except tk.TclError:
+                            self._send_chart_snapshot()
+                        return {"ok": True}
                     self.canvas.pack_forget()
                     self.tools.pack_forget()
                     self.detail_panel.pack_forget()
