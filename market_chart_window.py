@@ -178,7 +178,9 @@ class CandleChartWindow:
                 decimals = min(12, max(2, 8 - math.floor(math.log10(magnitude))))
             rendered = f"{numeric:,.{decimals}f}"
             if "." in rendered:
-                rendered = rendered.rstrip("0").rstrip(".")
+                whole, fraction = rendered.split(".", 1)
+                fraction = fraction.rstrip("0")
+                rendered = whole if not fraction else whole + "." + fraction
             return rendered
         except (TypeError, ValueError, OverflowError):
             return "—"
