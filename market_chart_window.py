@@ -5,7 +5,7 @@ import tkinter as tk
 from typing import Any, Callable
 import customtkinter as ctk
 
-TIMEFRAMES = {"15m": (15, 14), "30m": (30, 28), "1H": (60, 5),
+TIMEFRAMES = {"1m": (1, 2), "15m": (15, 14), "30m": (30, 28), "1H": (60, 5),
               "4H": (240, 20), "1D": (1440, 90), "3D": (4320, 180), "1W": (10080, 365)}
 BG, PANEL, BORDER = "#0c111b", "#141d2b", "#29364a"
 TEXT, MUTED, GREEN, RED, BLUE, YELLOW = "#e6edf7", "#93a4bb", "#47d7a0", "#ff737e", "#77b6ff", "#f1c66d"
