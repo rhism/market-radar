@@ -1,9 +1,10 @@
 # Market Radar — Windows Desktop Dashboard
 
-## What's new in v1.14.1
+## What's new in v1.14.2
 
 - **TradingView Lightweight Charts preview:** opens a local browser chart from the Candles workspace, using the existing INDODAX closed-candle OHLCV feed and the app's existing VWAP + EMA 9 calculations.
 - **Interactive chart controls:** zoom, pan, fit-to-data, crosshair OHLCV inspection, volume histogram, and independent EMA 9 / VWAP visibility toggles.
+- **Basic drawing tools:** add a trendline with two chart clicks, add a horizontal price level, and clear drawings. Drawings are temporary for the current chart session; persistence is intentionally deferred until the interaction is validated.
 - **Privacy and compatibility:** chart data is served from a loopback-only local HTTP server; the existing Tkinter chart remains available as a fallback. The browser loads the TradingView library from its public CDN, so internet access is required for the chart library.
 
 
