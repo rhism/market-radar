@@ -48,7 +48,7 @@ class EmbeddedChartBridgeTests(unittest.TestCase):
 
     def get_payload(self, chart):
         self.assertEqual(len(chart.webview.scripts), 1)
-        match = re.search(r"marketRadarUpdate\((\{.*\})\);", chart.webview.scripts[0])
+        match = re.search(r"const payload = (\{.*\}); let attempts", chart.webview.scripts[0])
         self.assertIsNotNone(match)
         return json.loads(match.group(1))
 
@@ -67,11 +67,12 @@ class EmbeddedChartBridgeTests(unittest.TestCase):
         payload = self.get_payload(chart)
         self.assertEqual(payload["period"], {"span": 1, "type": "week"})
 
-    def test_bridge_waits_until_webview_page_is_loaded(self):
+    def test_python_to_javascript_delivery_does_not_require_rpc_handshake(self):
         chart = self.make_chart()
         chart._webview_page_loaded = False
         chart._send_chart_snapshot()
-        self.assertEqual(chart.webview.scripts, [])
+        self.assertEqual(len(chart.webview.scripts), 1)
+        self.assertIn("window.marketRadarUpdate", chart.webview.scripts[0])
 
 
 if __name__ == "__main__":
