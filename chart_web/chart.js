@@ -56,32 +56,6 @@
     }
   });
 
-  // Keep a single data loader for the lifetime of this chart. It serves
-  // the latest complete Python snapshot whenever KLineCharts requests init.
-  chart.setDataLoader({
-    getBars: ({ type, callback }) => {
-      const data = type === "init" ? (latestPayload?.candles || []) : [];
-      callback(data, { forward: false, backward: false });
-      if (type === "init") {
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          const rendered = chart.getDataList().length;
-          status.textContent = rendered === data.length
-            ? rendered + " candles rendered · " + (latestPayload?.timeframe || "—") + " · INDODAX"
-            : "Data mismatch · received " + data.length + " / rendered " + rendered;
-          if (pendingViewport) {
-            const viewport = pendingViewport;
-            pendingViewport = null;
-            chart.setBarSpace(viewport.barSpace);
-            if (viewport.followLatest) chart.scrollToRealTime();
-            else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
-          } else {
-            chart.scrollToRealTime();
-          }
-        }));
-      }
-    }
-  });
-
   function setIndicatorVisibility(name, visible) {
     visibleIndicators[name] = visible;
     const indicator = name === "EMA9" ? "MR_EMA9" : "MR_VWAP";
@@ -257,8 +231,25 @@
     });
     chart.setPeriod(payload.period || { span: 1, type: "hour" });
 
-    // Refresh the current snapshot without replacing the loader.
-    chart.resetData();
+    // This app already owns a complete, closed-candle snapshot from Python.
+    // applyNewData is the correct direct-data API; resetData() asks the loader
+    // for another page and can clear the chart when that page is empty.
+    chart.applyNewData(bars);
+    requestAnimationFrame(() => {
+      if (pendingViewport) {
+        const viewport = pendingViewport;
+        pendingViewport = null;
+        chart.setBarSpace(viewport.barSpace);
+        if (viewport.followLatest) chart.scrollToRealTime();
+        else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
+      } else {
+        chart.scrollToRealTime();
+      }
+      const rendered = chart.getDataList().length;
+      status.textContent = rendered === bars.length
+        ? rendered + " candles rendered · " + (payload.timeframe || "—") + " · INDODAX"
+        : "Data mismatch · received " + bars.length + " / rendered " + rendered;
+    });
     setIndicatorVisibility("EMA9", visibleIndicators.EMA9);
     setIndicatorVisibility("VWAP", visibleIndicators.VWAP);
   }
@@ -274,7 +265,7 @@
     pendingViewport = null;
     indicatorValues.EMA9.clear();
     indicatorValues.VWAP.clear();
-    chart.resetData();
+    chart.applyNewData([]);
     el("ohlcv").textContent = "Waiting for valid closed INDODAX candles…";
     status.textContent = "No valid closed candles";
   };
