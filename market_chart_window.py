@@ -175,7 +175,15 @@ class CandleChartWindow:
         self._drawings.clear()
         self._undo.clear()
         self._redo.clear()
+        self._pending_point = None
+        self._plot_rows = []
+        self._plot_geometry = None
+        self.analysis = None
         self._visible_start = 0
+        self._visible_count = 100
+        self._price_min = self._price_max = None
+        self.detail.set("Memuat data candle aset baru…")
+        self._draw()
         self._request_generation += 1
         self.busy = False
         self.load()
@@ -189,6 +197,11 @@ class CandleChartWindow:
         self._visible_start = 0
         self._visible_count = 100
         self._price_min = self._price_max = None
+        self._plot_rows = []
+        self._plot_geometry = None
+        self.analysis = None
+        self.detail.set("Memuat timeframe…")
+        self._draw()
         # Invalidate an older in-flight timeframe request before starting the new one.
         self._request_generation += 1
         self.busy = False
