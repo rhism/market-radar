@@ -130,6 +130,7 @@ class CandleChartWindow:
         self.canvas.bind("<ButtonPress-1>", self._on_press)
         self.canvas.bind("<B1-Motion>", self._on_drag)
         self.canvas.bind("<ButtonRelease-1>", self._on_release)
+        self.canvas.bind("<Double-Button-1>", self._on_double_click)
         self.canvas.bind("<Button-3>", self._on_right_click)
         self.canvas.bind("<MouseWheel>", self._on_wheel)
         self.canvas.bind("<Button-4>", lambda e: self._zoom_at(e.x, 0.8))
@@ -187,6 +188,9 @@ class CandleChartWindow:
         self._visible_start = 0
         self._visible_count = 100
         self._price_min = self._price_max = None
+        # Invalidate an older in-flight timeframe request before starting the new one.
+        self._request_generation += 1
+        self.busy = False
         self.load()
 
     def load(self) -> None:
@@ -361,6 +365,12 @@ class CandleChartWindow:
         return index, price
 
     def _on_press(self, event: tk.Event) -> None:
+        if self._plot_geometry:
+            left, right, top, price_bottom, _, _ = self._plot_geometry
+            if event.x >= right and top <= event.y <= price_bottom:
+                lo, hi = self._price_bounds()
+                self._drag = {"mode": "price_scale", "y": event.y, "lo": lo, "hi": hi}
+                return
         point = self._point_to_data(event.x, event.y)
         if point is None:
             return
@@ -399,7 +409,15 @@ class CandleChartWindow:
     def _on_drag(self, event: tk.Event) -> None:
         if not self._drag or not self._plot_geometry:
             return
-        if self._drag["mode"] == "pan":
+        if self._drag["mode"] == "price_scale":
+            _left, _right, top, price_bottom, *_ = self._plot_geometry
+            height = max(1, price_bottom - top)
+            factor = math.exp(max(-3.0, min(3.0, (event.y - self._drag["y"]) / height * 3.0)))
+            center = (self._drag["lo"] + self._drag["hi"]) / 2
+            half = (self._drag["hi"] - self._drag["lo"]) * factor / 2
+            self._price_min, self._price_max = center - half, center + half
+            self._draw()
+        elif self._drag["mode"] == "pan":
             left, right, *_ = self._plot_geometry
             delta = int((self._drag["x"] - event.x) / max(1, right - left) * self._visible_count)
             self._visible_start = max(0, min(max(0, len(self._plot_rows) - self._visible_count),
@@ -426,6 +444,11 @@ class CandleChartWindow:
 
     def _on_release(self, _event: tk.Event) -> None:
         self._drag = None
+
+    def _on_double_click(self, event: tk.Event) -> None:
+        if self._plot_geometry and event.x >= self._plot_geometry[1]:
+            self._price_min = self._price_max = None
+            self._draw()
 
     def _on_right_click(self, event: tk.Event) -> None:
         hit = self._hit_test_drawing(event.x, event.y)
