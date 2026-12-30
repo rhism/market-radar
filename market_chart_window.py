@@ -222,11 +222,11 @@ class CandleChartWindow:
         close_price = float(row["close"])
         change = (close_price / open_price - 1) * 100 if open_price else 0.0
         return (
-            f"{stamp}\\n"
+            f"{stamp}\n"
             f"OPEN  {CandleChartWindow._price(open_price)}    "
             f"HIGH  {CandleChartWindow._price(row['high'])}    "
             f"LOW  {CandleChartWindow._price(row['low'])}    "
-            f"CLOSE  {CandleChartWindow._price(close_price)}\\n"
+            f"CLOSE  {CandleChartWindow._price(close_price)}\n"
             f"CHANGE  {change:+.2f}%    "
             f"VOLUME  {CandleChartWindow._price(row.get('volume', 0))}"
         )
