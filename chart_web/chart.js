@@ -56,6 +56,32 @@
     }
   });
 
+  // Register before symbol/period changes: KLineCharts invokes getBars when
+  // the selected symbol and period become available.
+  chart.setDataLoader({
+    getBars: ({ type, callback }) => {
+      const data = type === "init" ? (latestPayload?.candles || []) : [];
+      callback(data, { forward: false, backward: false });
+      if (type === "init") {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const rendered = chart.getDataList().length;
+          status.textContent = rendered === data.length
+            ? rendered + " candles rendered · " + (latestPayload?.timeframe || "—") + " · INDODAX"
+            : "Data mismatch · received " + data.length + " / rendered " + rendered;
+          if (pendingViewport) {
+            const viewport = pendingViewport;
+            pendingViewport = null;
+            chart.setBarSpace(viewport.barSpace);
+            if (viewport.followLatest) chart.scrollToRealTime();
+            else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
+          } else {
+            chart.scrollToRealTime();
+          }
+        }));
+      }
+    }
+  });
+
   chart.createIndicator("VOL");
   chart.createIndicator({ name: "MR_EMA9", paneId: "candle_pane" }, true);
   chart.createIndicator({ name: "MR_VWAP", paneId: "candle_pane" }, true);
@@ -197,39 +223,13 @@
     const last = bars[bars.length - 1];
     renderOhlcv(last || null);
 
-    // KLineCharts requests data only after symbol, period, and loader are ready.
-    // The loader was registered once during chart initialization.
     chart.setSymbol({
       ticker: payload.symbol || "INDODAX",
       pricePrecision,
       volumePrecision
     });
     chart.setPeriod(payload.period || { span: 1, type: "hour" });
-    // KLineCharts v10 starts getBars only after symbol, period, and loader
-    // are all configured. Registering the loader last follows its contract.
-    chart.setDataLoader({
-      getBars: ({ type, callback }) => {
-        const data = type === "init" ? (latestPayload?.candles || []) : [];
-        callback(data, { forward: false, backward: false });
-        if (type === "init") {
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-            const rendered = chart.getDataList().length;
-            status.textContent = rendered === data.length
-              ? rendered + " candles rendered · " + (latestPayload?.timeframe || "—") + " · INDODAX"
-              : "Data mismatch · received " + data.length + " / rendered " + rendered;
-            if (pendingViewport) {
-              const viewport = pendingViewport;
-              pendingViewport = null;
-              chart.setBarSpace(viewport.barSpace);
-              if (viewport.followLatest) chart.scrollToRealTime();
-              else if (viewport.timestamp != null) chart.scrollToTimestamp(viewport.timestamp);
-            } else {
-              chart.scrollToRealTime();
-            }
-          }));
-        }
-      }
-    });
+    if (sameContext) chart.resetData();
     setIndicatorVisibility("EMA9", visibleIndicators.EMA9);
     setIndicatorVisibility("VWAP", visibleIndicators.VWAP);
   }
