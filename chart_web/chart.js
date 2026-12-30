@@ -191,6 +191,7 @@
     chart.setDataLoader({
       getBars: ({ type, callback }) => {
         const data = type === "init" ? (latestPayload?.candles || []) : [];
+        // No historical pagination is available from this in-memory snapshot.
         callback(data, { forward: false, backward: false });
         if (type === "init") {
           requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -211,6 +212,8 @@
         }
       }
     });
+    // Force a fresh init load when the same symbol/timeframe is refreshed.
+    chart.resetData();
     setIndicatorVisibility("EMA9", visibleIndicators.EMA9);
     setIndicatorVisibility("VWAP", visibleIndicators.VWAP);
   }
