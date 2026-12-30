@@ -226,7 +226,7 @@ class CandleChartWindow:
             f"OPEN  {CandleChartWindow._price(open_price)}    "
             f"HIGH  {CandleChartWindow._price(row['high'])}    "
             f"LOW  {CandleChartWindow._price(row['low'])}    "
-            f"CLOSE  {CandleChartWindow._price(close_price)}\n"
+            f"CLOSE  {CandleChartWindow._price(close_price)}    "
             f"CHANGE  {change:+.2f}%    "
             f"VOLUME  {CandleChartWindow._price(row.get('volume', 0))}"
         )
