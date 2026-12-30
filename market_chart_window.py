@@ -413,6 +413,10 @@ class CandleChartWindow:
             self.signal.set("NO DATA")
             self.detail.set("Data OHLCV belum tersedia.")
         self._draw()
+        # Send data only when a fetch has completed. _draw() can be triggered
+        # repeatedly by Tk resize/configure events; it must never reload WebView2.
+        if self.webview is not None and self.analysis:
+            self._send_chart_snapshot()
 
     @staticmethod
     def _price(value: Any) -> str:
@@ -710,14 +714,8 @@ class CandleChartWindow:
 
     def _draw(self) -> None:
         if self.webview is not None:
-            if self.analysis:
-                self._send_chart_snapshot()
-            elif self._webview_ready and self._webview_page_loaded:
-                try:
-                    context = json.dumps({"symbol": self.symbol, "timeframe": self.tf.get()})
-                    self.webview.eval_js(f"window.marketRadarClear && window.marketRadarClear({context});")
-                except Exception:
-                    pass
+            # The embedded chart has its own renderer. Tk redraws are layout
+            # events only and must not clear/reload its data or interrupt input.
             return
         c = self.canvas
         c.delete("all")
