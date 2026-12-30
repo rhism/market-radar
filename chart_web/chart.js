@@ -59,7 +59,7 @@
   function setIndicatorVisibility(name, visible) {
     visibleIndicators[name] = visible;
     const indicator = name === "EMA9" ? "MR_EMA9" : "MR_VWAP";
-    chart.overrideIndicator({ name: indicator, visible }, "candle_pane");
+    chart.overrideIndicator({ name: indicator, paneId: "candle_pane", visible });
   }
   el("ema-toggle").addEventListener("change", e => setIndicatorVisibility("EMA9", e.target.checked));
   el("vwap-toggle").addEventListener("change", e => setIndicatorVisibility("VWAP", e.target.checked));
@@ -72,9 +72,7 @@
       chart.createOverlay(button.dataset.overlay);
     });
   });
-  el("undo").addEventListener("click", () => chart.undo());
-  el("redo").addEventListener("click", () => chart.redo());
-  el("clear").addEventListener("click", () => chart.removeOverlay());
+    el("clear").addEventListener("click", () => chart.removeOverlay());
   el("fit").addEventListener("click", () => chart.scrollToRealTime());
 
   function formatPrice(value) {
