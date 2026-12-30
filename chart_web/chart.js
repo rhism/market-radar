@@ -4,7 +4,9 @@
   const el = (id) => document.getElementById(id);
   const status = el("status");
   if (!K || typeof K.init !== "function") {
-    status.textContent = "Chart engine failed to load. Check the WebView2 internet connection.";
+    const message = "KLineCharts failed to load. Check the network connection; native chart fallback will be restored.";
+    status.textContent = message;
+    if (window.tkwry?.invoke) window.tkwry.invoke("chart_engine_failed", { message }).catch(() => {});
     return;
   }
 
