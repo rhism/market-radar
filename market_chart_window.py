@@ -201,7 +201,7 @@ class CandleChartWindow:
                 pass
             self.webview = None
         try:
-            self.tools.pack(fill="x", padx=8, pady=(0, 4), before=self.detail_panel)
+            self.tools.pack(fill="x", padx=8, pady=(0, 4), before=self.chart_panel)
             self.detail_panel.pack(fill="x", padx=8, pady=(0, 4), before=self.chart_panel)
             self.canvas.pack(fill="both", expand=True, padx=2, pady=2)
             self.status.set("WebView2 gagal · chart native aktif")
@@ -340,6 +340,7 @@ class CandleChartWindow:
         self.refresh.configure(state="normal", text="↻")
         self.analysis = result if not error and result and result.get("available") else None
         if error:
+            self._plot_rows = []
             self.status.set(f"Gagal mengambil candle: {error}")
             self.detail.set("Data candle tidak tersedia.")
         elif self.analysis:
@@ -354,6 +355,7 @@ class CandleChartWindow:
                 else:
                     self._visible_start = min(self._visible_start, max(0, len(candles) - 10))
         else:
+            self._plot_rows = []
             self.status.set("Belum ada candle tertutup yang valid.")
             self.signal.set("NO DATA")
             self.detail.set("Data OHLCV belum tersedia.")
@@ -655,7 +657,13 @@ class CandleChartWindow:
 
     def _draw(self) -> None:
         if self.webview is not None:
-            self._send_chart_snapshot()
+            if self.analysis:
+                self._send_chart_snapshot()
+            elif self._webview_ready and self._webview_page_loaded:
+                try:
+                    self.webview.eval_js("window.marketRadarClear && window.marketRadarClear();")
+                except Exception:
+                    pass
             return
         c = self.canvas
         c.delete("all")
