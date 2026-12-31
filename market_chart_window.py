@@ -331,7 +331,7 @@ class CandleChartWindow:
             "symbol": self.symbol,
             "timeframe": self.tf.get(),
             "period": period,
-            "signal": self.analysis.get("signal", "WAIT"),
+            "signal": self.analysis.get("signal", "WAIT") if self.analysis else "WAIT",
             "signal_reason": self.analysis.get("signal_reason", "") if self.analysis else "",
             "status": (
                 f"{self.analysis.get('candles_count', 0)} candle tertutup · {self.tf.get()}"
