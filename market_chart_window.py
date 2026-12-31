@@ -316,7 +316,7 @@ class CandleChartWindow:
         # eval_js is the Python → JavaScript data path; it does not depend on
         # the optional JavaScript → Python RPC bridge being injected. The JS
         # receiver is retried briefly in case the page is still initializing.
-        if not self.webview:
+        if not self.webview or not self.analysis:
             return
         minutes, _days = TIMEFRAMES[self.tf.get()]
         if minutes < 60:
@@ -425,9 +425,15 @@ class CandleChartWindow:
         self.detail.set("Memuat timeframe…")
         self.status.set(f"Mengambil candle {self.tf.get()} dari INDODAX…")
         self._draw()
-        # Clear the previous timeframe immediately so stale candles cannot be
-        # mistaken for data from the newly selected interval.
-        self._send_chart_snapshot()
+        # Clear the previous timeframe directly. Do not send an empty data
+        # snapshot through marketRadarUpdate while the WebView is handling RPC;
+        # keep the normal snapshot path reserved for completed analysis data.
+        if self.webview is not None:
+            try:
+                context = json.dumps({"symbol": self.symbol, "timeframe": self.tf.get()}, ensure_ascii=False)
+                self.webview.eval_js("if (typeof window.marketRadarClear === 'function') window.marketRadarClear(" + context + ");")
+            except Exception as exc:
+                self.status.set(f"Gagal membersihkan chart: {type(exc).__name__}")
         # Invalidate an older in-flight timeframe request before starting the new one.
         self._request_generation += 1
         self.busy = False
@@ -485,7 +491,7 @@ class CandleChartWindow:
         self._draw()
         # Send data only when a fetch has completed. _draw() can be triggered
         # repeatedly by Tk resize/configure events; it must never reload WebView2.
-        if self.webview is not None:
+        if self.webview is not None and self.analysis:
             self._send_chart_snapshot()
 
     @staticmethod
