@@ -266,7 +266,10 @@
     activeTool = tool;
     draft = null;
     drawingLayer.dataset.tool = tool;
-    document.querySelectorAll("[data-tool]").forEach((button) => {
+    // Keep the overlay completely transparent to mouse input in select mode.
+    // Drawing tools explicitly opt into pointer capture.
+    drawingLayer.style.pointerEvents = tool === "select" ? "none" : "auto";
+    document.querySelectorAll("#drawing-tools [data-tool]").forEach((button) => {
       button.classList.toggle("active", button.dataset.tool === tool);
     });
     status.textContent = tool === "select" ? "Select · drag chart to pan, drag a drawing to edit"
@@ -464,6 +467,24 @@
     const source = latestBars.find((bar) => bar.time === param.time);
     renderOhlcv(source ? { ...source, ...candle } : candle);
   });
+
+  // A small input heartbeat makes WebView2 input failures visible instead of
+  // silently leaving a seemingly frozen chart.
+  let lastInputFeedback = 0;
+  document.addEventListener("pointermove", (event) => {
+    if (event.target === drawingLayer || chartHost.contains(event.target)) {
+      const now = Date.now();
+      if (now - lastInputFeedback > 350) {
+        lastInputFeedback = now;
+        el("input-state").textContent = "Mouse aktif";
+      }
+    }
+  }, true);
+  document.addEventListener("click", (event) => {
+    if (event.target.closest(".toolbar")) {
+      el("input-state").textContent = "Toolbar aktif";
+    }
+  }, true);
 
   // In select mode the drawing canvas is transparent to pointer input, so
   // Lightweight Charts retains native pan/zoom. Clicks can still select an
