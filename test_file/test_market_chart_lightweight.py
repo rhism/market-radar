@@ -33,7 +33,8 @@ class LightweightChartFrontendTests(unittest.TestCase):
         self.assertIn('window.tkwry.invoke("set_timeframe"', self.js)
         self.assertIn('@self.webview.rpc("refresh_chart")', self.python)
         self.assertIn('@self.webview.rpc("set_timeframe")', self.python)
-        self.assertIn('self._send_chart_snapshot()\n        # Invalidate an older in-flight timeframe request', self.python)
+        self.assertIn('window.marketRadarClear', self.python)
+        self.assertIn('if not self.webview or not self.analysis:', self.python)
         self.assertIn('if (payload.error)', self.js)
 
     def test_drawing_tools_and_history_controls_are_present(self):
