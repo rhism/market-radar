@@ -41,7 +41,10 @@ class LightweightChartFrontendTests(unittest.TestCase):
         self.assertIn("redoStack", self.js)
 
     def test_select_mode_keeps_chart_gestures_available(self):
-        self.assertIn('#draw-layer[data-tool]:not([data-tool="select"]){pointer-events:auto}', self.css)
+        self.assertIn('#draw-layer[data-tool]:not([data-tool="select"]){pointer-events:auto!important;cursor:crosshair;touch-action:none}', self.css)
+        self.assertIn("drawingLayer.style.pointerEvents = tool === \"select\" ? \"none\" : \"auto\"", self.js)
+        self.assertIn("focused=True", self.python)
+        self.assertIn('id="input-state"', self.html)
         self.assertIn("#draw-layer{position:absolute", self.css)
         self.assertIn('chart.subscribeCrosshairMove', self.js)
         self.assertIn('chart.timeScale().fitContent()', self.js)
