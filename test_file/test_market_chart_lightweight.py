@@ -24,13 +24,17 @@ class LightweightChartFrontendTests(unittest.TestCase):
         self.assertIn("emaSeries.setData", self.js)
         self.assertIn("vwapSeries.setData", self.js)
         self.assertIn("volumeSeries.setData", self.js)
-        self.assertIn('"candles": self.analysis.get("candles", [])', self.python)
+        self.assertIn('"candles": self.analysis.get("candles", []) if self.analysis else []', self.python)
+        self.assertIn('"signal_reason": self.analysis.get("signal_reason", "") if self.analysis else ""', self.python)
+        self.assertIn('el("signal").textContent = (payload.signal || "INDODAX closed candles") + signalReason', self.js)
 
     def test_chart_controls_have_python_rpc_handlers(self):
         self.assertIn('window.tkwry.invoke("refresh_chart"', self.js)
         self.assertIn('window.tkwry.invoke("set_timeframe"', self.js)
         self.assertIn('@self.webview.rpc("refresh_chart")', self.python)
         self.assertIn('@self.webview.rpc("set_timeframe")', self.python)
+        self.assertIn('self._send_chart_snapshot()\n        # Invalidate an older in-flight timeframe request', self.python)
+        self.assertIn('if (payload.error)', self.js)
 
     def test_drawing_tools_and_history_controls_are_present(self):
         for tool in ("trend", "ray", "horizontal", "vertical", "fib", "channel", "brush"):
