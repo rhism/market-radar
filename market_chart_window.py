@@ -165,6 +165,7 @@ class CandleChartWindow:
                         self.chart_panel,
                         app=str(web_root),
                         user_data_dir=str(webview_data),
+                        focused=True,
                         csp=("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
                              "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                              "font-src 'self' data:; connect-src 'self'; object-src 'none'; "
@@ -261,12 +262,23 @@ class CandleChartWindow:
         self._webview_ready = True
         self._hide_native_controls()
         self._sync_webview_bounds()
+        self.status.set("TradingView Lightweight Charts · INDODAX")
+        self._send_chart_snapshot()
+        # tkwry defers focused=True until WebView2 is ready. Re-assert focus
+        # after Tk has completed the layout changes that hide the native chart.
         try:
+            self.window.after(120, self._focus_webview)
+        except tk.TclError:
+            pass
+
+    def _focus_webview(self) -> None:
+        if self.webview is None:
+            return
+        try:
+            self._sync_webview_bounds()
             self.webview.focus()
         except Exception:
             pass
-        self.status.set("TradingView Lightweight Charts · INDODAX")
-        self._send_chart_snapshot()
 
     def _on_webview_page_load(self, event, _url: str) -> None:
         try:
