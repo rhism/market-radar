@@ -316,7 +316,7 @@ class CandleChartWindow:
         # eval_js is the Python → JavaScript data path; it does not depend on
         # the optional JavaScript → Python RPC bridge being injected. The JS
         # receiver is retried briefly in case the page is still initializing.
-        if not self.webview or not self.analysis:
+        if not self.webview:
             return
         minutes, _days = TIMEFRAMES[self.tf.get()]
         if minutes < 60:
@@ -332,7 +332,13 @@ class CandleChartWindow:
             "timeframe": self.tf.get(),
             "period": period,
             "signal": self.analysis.get("signal", "WAIT"),
-            "candles": self.analysis.get("candles", []),
+            "signal_reason": self.analysis.get("signal_reason", "") if self.analysis else "",
+            "status": (
+                f"{self.analysis.get('candles_count', 0)} candle tertutup · {self.tf.get()}"
+                if self.analysis else self.status.get()
+            ),
+            "error": self.status.get() if not self.analysis and self.status.get().startswith("Gagal mengambil candle:") else "",
+            "candles": self.analysis.get("candles", []) if self.analysis else [],
         }
         try:
             encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
@@ -417,7 +423,11 @@ class CandleChartWindow:
         self._plot_geometry = None
         self.analysis = None
         self.detail.set("Memuat timeframe…")
+        self.status.set(f"Mengambil candle {self.tf.get()} dari INDODAX…")
         self._draw()
+        # Clear the previous timeframe immediately so stale candles cannot be
+        # mistaken for data from the newly selected interval.
+        self._send_chart_snapshot()
         # Invalidate an older in-flight timeframe request before starting the new one.
         self._request_generation += 1
         self.busy = False
@@ -475,7 +485,7 @@ class CandleChartWindow:
         self._draw()
         # Send data only when a fetch has completed. _draw() can be triggered
         # repeatedly by Tk resize/configure events; it must never reload WebView2.
-        if self.webview is not None and self.analysis:
+        if self.webview is not None:
             self._send_chart_snapshot()
 
     @staticmethod
