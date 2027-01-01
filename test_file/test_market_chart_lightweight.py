@@ -40,6 +40,13 @@ class LightweightChartFrontendTests(unittest.TestCase):
         self.assertIn("undoStack", self.js)
         self.assertIn("redoStack", self.js)
 
+    def test_native_controls_are_hidden_before_webview_startup_and_restored_on_failure(self):
+        hide_at = self.python.index('self._hide_native_controls()', self.python.index('if (web_root / "index.html").is_file():'))
+        create_at = self.python.index('self.webview = WebView(', self.python.index('if (web_root / "index.html").is_file():'))
+        self.assertLess(hide_at, create_at)
+        self.assertIn('def _restore_native_controls(self)', self.python)
+        self.assertIn('self._restore_native_controls()', self.python)
+
     def test_select_mode_keeps_chart_gestures_available(self):
         self.assertIn('#draw-layer[data-tool]:not([data-tool="select"]){pointer-events:auto!important;cursor:crosshair;touch-action:none}', self.css)
         self.assertIn("drawingLayer.style.pointerEvents = tool === \"select\" ? \"none\" : \"auto\"", self.js)
