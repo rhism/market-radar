@@ -44,6 +44,7 @@ class LightweightChartFrontendTests(unittest.TestCase):
         self.assertIn('#draw-layer[data-tool]:not([data-tool="select"]){pointer-events:auto!important;cursor:crosshair;touch-action:none}', self.css)
         self.assertIn("drawingLayer.style.pointerEvents = tool === \"select\" ? \"none\" : \"auto\"", self.js)
         self.assertIn("focused=True", self.python)
+        self.assertIn("app_dev=True", self.python)
         self.assertIn('id="input-state"', self.html)
         self.assertIn("#draw-layer{position:absolute", self.css)
         self.assertIn('chart.subscribeCrosshairMove', self.js)
