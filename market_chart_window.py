@@ -1,10 +1,7 @@
 """Native, interactive INDODAX candle chart for the Market Radar desktop UI."""
 from __future__ import annotations
 
-import json
 import math
-import os
-import sys
 import threading
 import tkinter as tk
 from datetime import datetime, timezone, timedelta
@@ -65,9 +62,8 @@ class CandleChartWindow:
         self._schedule_auto_refresh()
 
     def _build(self) -> None:
-        # Compact native shell; WebView2 is an optional child widget, never a browser window.
+        # Compact header and controls; almost all remaining vertical space belongs to the chart.
         header = ctk.CTkFrame(self.window, fg_color="transparent")
-        self.native_header = header
         header.pack(fill="x", padx=8, pady=(5, 3))
         self.title_label = ctk.CTkLabel(header, text=f"{self.symbol} / IDR",
                                         font=("Segoe UI", 18, "bold"), text_color=TEXT)
@@ -77,7 +73,6 @@ class CandleChartWindow:
                      font=("Segoe UI", 10, "bold")).pack(side="left", padx=12)
 
         bar = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=6)
-        self.native_bar = bar
         bar.pack(fill="x", padx=8, pady=(0, 3))
         self.tf = tk.StringVar(value="1H")
         ctk.CTkLabel(bar, text="TF", text_color=MUTED).pack(side="left", padx=(8, 3), pady=4)
@@ -91,44 +86,44 @@ class CandleChartWindow:
         ctk.CTkLabel(bar, textvariable=self.status, text_color=MUTED,
                      font=("Segoe UI", 9)).pack(side="right", padx=8)
 
-        self.tools = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=6)
-        self.tools.pack(fill="x", padx=8, pady=(0, 4))
+        tools = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=6)
+        tools.pack(fill="x", padx=8, pady=(0, 4))
         self._tool_buttons: dict[str, ctk.CTkButton] = {}
         for key, label in (("select", "↖ Select"), ("trend", "╱ Trendline"),
                            ("ray", "↗ Ray"), ("horizontal", "― H-Line"),
                            ("vertical", "│ V-Line"), ("fib", "Fib")):
-            button = ctk.CTkButton(self.tools, text=label, width=83 if key != "horizontal" else 78,
+            button = ctk.CTkButton(tools, text=label, width=83 if key != "horizontal" else 78,
                                    height=27, fg_color="#244d76" if key == "select" else "#202d40",
                                    hover_color="#31577c", command=lambda name=key: self._set_tool(name))
             button.pack(side="left", padx=(4, 0), pady=3)
             self._tool_buttons[key] = button
-        ctk.CTkFrame(self.tools, width=1, height=20, fg_color=BORDER).pack(side="left", padx=6)
-        ctk.CTkButton(self.tools, text="＋", width=30, height=27, command=lambda: self._zoom(0.8)).pack(side="left", padx=2)
-        ctk.CTkButton(self.tools, text="－", width=30, height=27, command=lambda: self._zoom(1.25)).pack(side="left", padx=2)
-        ctk.CTkButton(self.tools, text="Fit", width=40, height=27, command=self._fit).pack(side="left", padx=2)
-        ctk.CTkButton(self.tools, text="Undo", width=48, height=27, command=self._undo_drawing).pack(side="left", padx=(7, 2))
-        ctk.CTkButton(self.tools, text="Redo", width=48, height=27, command=self._redo_drawing).pack(side="left", padx=2)
-        ctk.CTkButton(self.tools, text="Delete", width=52, height=27, command=self._delete_selected).pack(side="left", padx=2)
-        ctk.CTkButton(self.tools, text="Clear", width=48, height=27, command=self._clear_drawings).pack(side="left", padx=2)
+        ctk.CTkFrame(tools, width=1, height=20, fg_color=BORDER).pack(side="left", padx=6)
+        ctk.CTkButton(tools, text="＋", width=30, height=27, command=lambda: self._zoom(0.8)).pack(side="left", padx=2)
+        ctk.CTkButton(tools, text="－", width=30, height=27, command=lambda: self._zoom(1.25)).pack(side="left", padx=2)
+        ctk.CTkButton(tools, text="Fit", width=40, height=27, command=self._fit).pack(side="left", padx=2)
+        ctk.CTkButton(tools, text="Undo", width=48, height=27, command=self._undo_drawing).pack(side="left", padx=(7, 2))
+        ctk.CTkButton(tools, text="Redo", width=48, height=27, command=self._redo_drawing).pack(side="left", padx=2)
+        ctk.CTkButton(tools, text="Delete", width=52, height=27, command=self._delete_selected).pack(side="left", padx=2)
+        ctk.CTkButton(tools, text="Clear", width=48, height=27, command=self._clear_drawings).pack(side="left", padx=2)
         self.show_ema9 = tk.BooleanVar(value=True)
         self.show_vwap = tk.BooleanVar(value=True)
-        ctk.CTkCheckBox(self.tools, text="EMA 9", variable=self.show_ema9, width=64,
+        ctk.CTkCheckBox(tools, text="EMA 9", variable=self.show_ema9, width=64,
                         command=self._draw, checkbox_width=14, checkbox_height=14).pack(side="left", padx=(8, 2))
-        ctk.CTkCheckBox(self.tools, text="VWAP", variable=self.show_vwap, width=64,
+        ctk.CTkCheckBox(tools, text="VWAP", variable=self.show_vwap, width=64,
                         command=self._draw, checkbox_width=14, checkbox_height=14).pack(side="left", padx=2)
         self._tool_status = tk.StringVar(value="Select · drag to pan · scroll to zoom")
-        ctk.CTkLabel(self.tools, textvariable=self._tool_status, text_color=MUTED,
+        ctk.CTkLabel(tools, textvariable=self._tool_status, text_color=MUTED,
                      font=("Segoe UI", 9)).pack(side="right", padx=8)
 
         self.detail = tk.StringVar(value="Menunggu data OHLCV INDODAX…")
-        self.detail_panel = ctk.CTkFrame(self.window, fg_color="#1b2d42", corner_radius=5)
-        self.detail_panel.pack(fill="x", padx=8, pady=(0, 4))
-        ctk.CTkLabel(self.detail_panel, textvariable=self.detail, text_color="#ffffff",
+        detail_panel = ctk.CTkFrame(self.window, fg_color="#1b2d42", corner_radius=5)
+        detail_panel.pack(fill="x", padx=8, pady=(0, 4))
+        ctk.CTkLabel(detail_panel, textvariable=self.detail, text_color="#ffffff",
                      font=("Consolas", 10, "bold"), anchor="w").pack(fill="x", padx=9, pady=5)
 
-        self.chart_panel = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=5)
-        self.chart_panel.pack(fill="both", expand=True, padx=8, pady=(0, 4))
-        self.canvas = tk.Canvas(self.chart_panel, background=PANEL, highlightthickness=0, cursor="crosshair")
+        panel = ctk.CTkFrame(self.window, fg_color=PANEL, corner_radius=5)
+        panel.pack(fill="both", expand=True, padx=8, pady=(0, 4))
+        self.canvas = tk.Canvas(panel, background=PANEL, highlightthickness=0, cursor="crosshair")
         self.canvas.pack(fill="both", expand=True, padx=2, pady=2)
         self.canvas.bind("<Configure>", lambda _e: self._draw())
         self.canvas.bind("<Motion>", self._on_motion)
@@ -141,217 +136,6 @@ class CandleChartWindow:
         self.canvas.bind("<MouseWheel>", self._on_wheel)
         self.canvas.bind("<Button-4>", lambda e: self._zoom_at(e.x, 0.8))
         self.canvas.bind("<Button-5>", lambda e: self._zoom_at(e.x, 1.25))
-
-        self.webview = None
-        self._webview_ready = False
-        self._webview_page_loaded = False
-        self._webview_error: str | None = None
-        if sys.platform == "win32":
-            try:
-                from pathlib import Path
-                from tkwry import WebView
-
-                web_root = Path(__file__).resolve().parent / "chart_web"
-                local_app_data = Path(
-                    os.environ.get(
-                        "LOCALAPPDATA",
-                        str(Path.home() / "AppData" / "Local"),
-                    )
-                )
-                webview_data = local_app_data / "MarketRadar" / "WebView2"
-                webview_data.mkdir(parents=True, exist_ok=True)
-                if (web_root / "index.html").is_file():
-                    # Hide the native chart before Tk can paint it. WebView2 starts
-                    # asynchronously; hiding it after construction causes a visible flash.
-                    self._hide_native_controls()
-                    self.webview = WebView(
-                        self.chart_panel,
-                        app=str(web_root),
-                        app_dev=True,
-                        user_data_dir=str(webview_data),
-                        focused=True,
-                        csp=("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
-                             "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-                             "font-src 'self' data:; connect-src 'self'; object-src 'none'; "
-                             "base-uri 'self'; frame-ancestors 'none'"),
-                        on_page_load=self._on_webview_page_load,
-                        default_context_menus=False,
-                        hotkeys_zoom=False,
-                        open_external=False,
-                        background_color=(15, 23, 36, 255),
-                    )
-                    self.webview.pack(fill="both", expand=True)
-                    self.chart_panel.bind("<Configure>", self._on_chart_panel_configure, add="+")
-                    self.webview.bind("<<WebViewReady>>", self._on_webview_ready)
-                    self.webview.when_failed(self._on_webview_failed)
-
-                    @self.webview.rpc("chart_engine_failed")
-                    def _chart_engine_failed(message: str) -> None:
-                        self._on_webview_failed(RuntimeError(message))
-
-                    @self.webview.rpc("chart_ready")
-                    def _chart_ready() -> dict[str, bool]:
-                        # This explicit handshake is authoritative; tkwry does not
-                        # expose the WebView2 chrome.webview.postMessage bridge.
-                        self._webview_ready = True
-                        self._webview_page_loaded = True
-                        try:
-                            self.window.after_idle(self._send_chart_snapshot)
-                        except tk.TclError:
-                            self._send_chart_snapshot()
-                        return {"ok": True}
-                    
-                    @self.webview.rpc("refresh_chart")
-                    def _refresh_chart() -> dict[str, bool]:
-                        try:
-                            self.window.after(0, self.load)
-                        except tk.TclError:
-                            pass
-                        return {"ok": True}
-
-                    @self.webview.rpc("set_timeframe")
-                    def _set_chart_timeframe(timeframe: str) -> dict[str, bool]:
-                        def apply_timeframe() -> None:
-                            if timeframe not in TIMEFRAMES or timeframe == self.tf.get():
-                                return
-                            self.tf.set(timeframe)
-                            self._on_timeframe_change(timeframe)
-                        try:
-                            self.window.after(0, apply_timeframe)
-                        except tk.TclError:
-                            pass
-                        return {"ok": True}
-                    self.status.set("Menyiapkan chart tertanam…")
-            except ImportError:
-                self.status.set("Native chart · WebView2 belum dipasang")
-            except Exception as exc:
-                self._webview_error = f"{type(exc).__name__}: {str(exc)[:120]}"
-                self._restore_native_controls()
-                self.status.set("WebView2 tidak tersedia · memakai chart native")
-
-    def _on_chart_panel_configure(self, _event=None) -> None:
-        # tkwry normally tracks Configure automatically. Because the native
-        # controls are packed away after WebView creation, explicitly resync
-        # the child HWND after Tk has completed the new layout.
-        try:
-            self.window.after_idle(self._sync_webview_bounds)
-        except tk.TclError:
-            pass
-
-    def _sync_webview_bounds(self) -> None:
-        webview = self.webview
-        if webview is None:
-            return
-        try:
-            sync = getattr(webview, "sync_bounds", None)
-            if callable(sync):
-                sync()
-        except Exception:
-            pass
-
-    def _hide_native_controls(self) -> None:
-        """Keep only the embedded TradingView chart controls visible while WebView2 is active."""
-        for widget in (
-            self.native_header, self.native_bar, self.tools,
-            self.detail_panel, self.canvas,
-        ):
-            try:
-                widget.pack_forget()
-            except (tk.TclError, AttributeError):
-                pass
-
-    def _on_webview_ready(self, _event=None) -> None:
-        self._webview_ready = True
-        self._hide_native_controls()
-        self._sync_webview_bounds()
-        self.status.set("TradingView Lightweight Charts · INDODAX")
-        self._send_chart_snapshot()
-        # tkwry defers focused=True until WebView2 is ready. Re-assert focus
-        # after Tk has completed the layout changes that hide the native chart.
-        try:
-            self.window.after(120, self._focus_webview)
-        except tk.TclError:
-            pass
-
-    def _focus_webview(self) -> None:
-        if self.webview is None:
-            return
-        try:
-            self._sync_webview_bounds()
-            self.webview.focus()
-        except Exception:
-            pass
-
-    def _on_webview_page_load(self, event, _url: str) -> None:
-        try:
-            from tkwry import PageLoadEvent
-            if event == PageLoadEvent.Finished:
-                self._webview_page_loaded = True
-                self._hide_native_controls()
-                self._sync_webview_bounds()
-                self._send_chart_snapshot()
-        except Exception:
-            pass
-
-    def _restore_native_controls(self) -> None:
-        """Restore the native chart if WebView2 could not be created or failed."""
-        try:
-            self.native_header.pack(fill="x", padx=8, pady=(5, 3))
-            self.native_bar.pack(fill="x", padx=8, pady=(0, 3))
-            self.tools.pack(fill="x", padx=8, pady=(0, 4), before=self.chart_panel)
-            self.detail_panel.pack(fill="x", padx=8, pady=(0, 4), before=self.chart_panel)
-            self.canvas.pack(fill="both", expand=True, padx=2, pady=2)
-            self._draw()
-        except tk.TclError:
-            pass
-
-    def _on_webview_failed(self, error: Exception) -> None:
-        self._webview_error = f"{type(error).__name__}: {str(error)[:140]}"
-        self._webview_ready = False
-        self._webview_page_loaded = False
-        if self.webview is not None:
-            try:
-                self.webview.destroy()
-            except Exception:
-                pass
-            self.webview = None
-        self._restore_native_controls()
-        self.status.set("WebView2 gagal · chart native aktif")
-
-    def _send_chart_snapshot(self) -> None:
-        # eval_js is the Python → JavaScript data path; it does not depend on
-        # the optional JavaScript → Python RPC bridge being injected. The JS
-        # receiver is retried briefly in case the page is still initializing.
-        if not self.webview or not self.analysis:
-            return
-        minutes, _days = TIMEFRAMES[self.tf.get()]
-        if minutes < 60:
-            period = {"span": minutes, "type": "minute"}
-        elif minutes < 1440:
-            period = {"span": minutes // 60, "type": "hour"}
-        elif minutes < 10080:
-            period = {"span": minutes // 1440, "type": "day"}
-        else:
-            period = {"span": minutes // 10080, "type": "week"}
-        payload = {
-            "symbol": self.symbol,
-            "timeframe": self.tf.get(),
-            "period": period,
-            "signal": self.analysis.get("signal", "WAIT"),
-            "candles": self.analysis.get("candles", []),
-        }
-        try:
-            encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-            self.webview.eval_js(
-                "(() => { const payload = " + encoded + "; "
-                "let attempts = 0; const deliver = () => { "
-                "if (typeof window.marketRadarUpdate === 'function') { "
-                "window.marketRadarUpdate(payload); return; } "
-                "if (++attempts < 20) window.setTimeout(deliver, 250); "
-                "}; deliver(); })();"
-            )
-        except Exception as exc:
-            self.status.set(f"Gagal mengirim data ke chart: {type(exc).__name__}")
 
     def _schedule_auto_refresh(self) -> None:
         try:
@@ -370,12 +154,6 @@ class CandleChartWindow:
             self._auto_refresh_id = None
 
     def close(self) -> None:
-        if self.webview is not None:
-            try:
-                self.webview.destroy()
-            except Exception:
-                pass
-            self.webview = None
         if self._auto_refresh_id is not None:
             try:
                 self.window.after_cancel(self._auto_refresh_id)
@@ -459,7 +237,6 @@ class CandleChartWindow:
         self.refresh.configure(state="normal", text="↻")
         self.analysis = result if not error and result and result.get("available") else None
         if error:
-            self._plot_rows = []
             self.status.set(f"Gagal mengambil candle: {error}")
             self.detail.set("Data candle tidak tersedia.")
         elif self.analysis:
@@ -474,15 +251,10 @@ class CandleChartWindow:
                 else:
                     self._visible_start = min(self._visible_start, max(0, len(candles) - 10))
         else:
-            self._plot_rows = []
             self.status.set("Belum ada candle tertutup yang valid.")
             self.signal.set("NO DATA")
             self.detail.set("Data OHLCV belum tersedia.")
         self._draw()
-        # Send data only when a fetch has completed. _draw() can be triggered
-        # repeatedly by Tk resize/configure events; it must never reload WebView2.
-        if self.webview is not None and self.analysis:
-            self._send_chart_snapshot()
 
     @staticmethod
     def _price(value: Any) -> str:
@@ -779,10 +551,6 @@ class CandleChartWindow:
         self._draw()
 
     def _draw(self) -> None:
-        if self.webview is not None:
-            # The embedded chart has its own renderer. Tk redraws are layout
-            # events only and must not clear/reload its data or interrupt input.
-            return
         c = self.canvas
         c.delete("all")
         if not self.analysis or not self._plot_rows:
