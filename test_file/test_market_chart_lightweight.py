@@ -26,9 +26,10 @@ class NativeCandleChartTests(unittest.TestCase):
         self.assertIn("self.fetcher(row, timeframe_minutes=minutes, lookback_days=days)", self.python)
 
     def test_native_chart_keeps_ema_vwap_and_volume(self):
-        self.assertIn('row.get("ema9")', self.python)
-        self.assertIn('row.get("vwap")', self.python)
-        self.assertIn('row.get("volume", 0)', self.python)
+        self.assertIn('("high", "low", "ema9", "vwap")', self.python)
+        self.assertIn("row.get('ema9')", self.python)
+        self.assertIn("row.get('vwap')", self.python)
+        self.assertIn("row.get('volume', 0)", self.python)
         self.assertIn('self.show_ema9', self.python)
         self.assertIn('self.show_vwap', self.python)
 
