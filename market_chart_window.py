@@ -161,6 +161,9 @@ class CandleChartWindow:
                 webview_data = local_app_data / "MarketRadar" / "WebView2"
                 webview_data.mkdir(parents=True, exist_ok=True)
                 if (web_root / "index.html").is_file():
+                    # Hide the native chart before Tk can paint it. WebView2 starts
+                    # asynchronously; hiding it after construction causes a visible flash.
+                    self._hide_native_controls()
                     self.webview = WebView(
                         self.chart_panel,
                         app=str(web_root),
@@ -218,14 +221,12 @@ class CandleChartWindow:
                         except tk.TclError:
                             pass
                         return {"ok": True}
-                    # Embedded chart owns its own header and drawing toolbar; hide the
-                    # duplicate native Tk controls while the embedded chart is active.
-                    self._hide_native_controls()
                     self.status.set("Menyiapkan chart tertanam…")
             except ImportError:
                 self.status.set("Native chart · WebView2 belum dipasang")
             except Exception as exc:
                 self._webview_error = f"{type(exc).__name__}: {str(exc)[:120]}"
+                self._restore_native_controls()
                 self.status.set("WebView2 tidak tersedia · memakai chart native")
 
     def _on_chart_panel_configure(self, _event=None) -> None:
@@ -292,6 +293,18 @@ class CandleChartWindow:
         except Exception:
             pass
 
+    def _restore_native_controls(self) -> None:
+        """Restore the native chart if WebView2 could not be created or failed."""
+        try:
+            self.native_header.pack(fill="x", padx=8, pady=(5, 3))
+            self.native_bar.pack(fill="x", padx=8, pady=(0, 3))
+            self.tools.pack(fill="x", padx=8, pady=(0, 4), before=self.chart_panel)
+            self.detail_panel.pack(fill="x", padx=8, pady=(0, 4), before=self.chart_panel)
+            self.canvas.pack(fill="both", expand=True, padx=2, pady=2)
+            self._draw()
+        except tk.TclError:
+            pass
+
     def _on_webview_failed(self, error: Exception) -> None:
         self._webview_error = f"{type(error).__name__}: {str(error)[:140]}"
         self._webview_ready = False
@@ -302,16 +315,8 @@ class CandleChartWindow:
             except Exception:
                 pass
             self.webview = None
-        try:
-            self.native_header.pack(fill="x", padx=8, pady=(5, 3))
-            self.native_bar.pack(fill="x", padx=8, pady=(0, 3))
-            self.tools.pack(fill="x", padx=8, pady=(0, 4), before=self.chart_panel)
-            self.detail_panel.pack(fill="x", padx=8, pady=(0, 4), before=self.chart_panel)
-            self.canvas.pack(fill="both", expand=True, padx=2, pady=2)
-            self.status.set("WebView2 gagal · chart native aktif")
-            self._draw()
-        except tk.TclError:
-            pass
+        self._restore_native_controls()
+        self.status.set("WebView2 gagal · chart native aktif")
 
     def _send_chart_snapshot(self) -> None:
         # eval_js is the Python → JavaScript data path; it does not depend on
