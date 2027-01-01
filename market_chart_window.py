@@ -164,6 +164,7 @@ class CandleChartWindow:
                     self.webview = WebView(
                         self.chart_panel,
                         app=str(web_root),
+                        app_dev=True,
                         user_data_dir=str(webview_data),
                         focused=True,
                         csp=("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
