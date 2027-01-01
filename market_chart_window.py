@@ -331,14 +331,8 @@ class CandleChartWindow:
             "symbol": self.symbol,
             "timeframe": self.tf.get(),
             "period": period,
-            "signal": self.analysis.get("signal", "WAIT") if self.analysis else "WAIT",
-            "signal_reason": self.analysis.get("signal_reason", "") if self.analysis else "",
-            "status": (
-                f"{self.analysis.get('candles_count', 0)} candle tertutup · {self.tf.get()}"
-                if self.analysis else self.status.get()
-            ),
-            "error": self.status.get() if not self.analysis and self.status.get().startswith("Gagal mengambil candle:") else "",
-            "candles": self.analysis.get("candles", []) if self.analysis else [],
+            "signal": self.analysis.get("signal", "WAIT"),
+            "candles": self.analysis.get("candles", []),
         }
         try:
             encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
@@ -423,17 +417,7 @@ class CandleChartWindow:
         self._plot_geometry = None
         self.analysis = None
         self.detail.set("Memuat timeframe…")
-        self.status.set(f"Mengambil candle {self.tf.get()} dari INDODAX…")
         self._draw()
-        # Clear the previous timeframe directly. Do not send an empty data
-        # snapshot through marketRadarUpdate while the WebView is handling RPC;
-        # keep the normal snapshot path reserved for completed analysis data.
-        if self.webview is not None:
-            try:
-                context = json.dumps({"symbol": self.symbol, "timeframe": self.tf.get()}, ensure_ascii=False)
-                self.webview.eval_js("if (typeof window.marketRadarClear === 'function') window.marketRadarClear(" + context + ");")
-            except Exception as exc:
-                self.status.set(f"Gagal membersihkan chart: {type(exc).__name__}")
         # Invalidate an older in-flight timeframe request before starting the new one.
         self._request_generation += 1
         self.busy = False
