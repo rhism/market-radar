@@ -538,29 +538,17 @@
     })));
 
     el("symbol").textContent = (payload.symbol || "—").toUpperCase() + " / IDR";
-    const signalReason = payload.signal_reason ? " · " + payload.signal_reason : "";
-    el("signal").textContent = (payload.signal || "INDODAX closed candles") + signalReason;
+    el("signal").textContent = payload.signal || "INDODAX closed candles";
     el("timeframe").value = payload.timeframe || "1H";
-    if (payload.error) {
-      latestBars = [];
-      candleSeries.setData([]);
-      emaSeries.setData([]);
-      vwapSeries.setData([]);
-      volumeSeries.setData([]);
-      renderOhlcv(null);
-      status.textContent = payload.error;
-      requestAnimationFrame(redrawDrawings);
-      return;
-    }
     if (bars.length) {
       renderOhlcv(bars[bars.length - 1]);
-      status.textContent = payload.status || (bars.length + " candle tertutup · " + payload.timeframe + " · INDODAX");
+      status.textContent = bars.length + " candle tertutup · " + payload.timeframe + " · INDODAX";
       if (!sameContext) chart.timeScale().fitContent();
       else if (oldRange && !wasAtRight) chart.timeScale().setVisibleLogicalRange(oldRange);
       else chart.timeScale().scrollToRealTime();
     } else {
       renderOhlcv(null);
-      status.textContent = payload.status || "Belum ada candle tertutup dari INDODAX";
+      status.textContent = "Belum ada candle tertutup dari INDODAX";
     }
     requestAnimationFrame(redrawDrawings);
   }
